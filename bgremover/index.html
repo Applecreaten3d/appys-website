@@ -47,6 +47,7 @@ button{background:#ffd43b;color:#120d35;cursor:pointer}
 </div>
 <div id="unlock" class="row" hidden>
   <p style="width:100%">Want the full-resolution PNG? Unlock it once, with no subscription.</p>
+  <p id="compat" role="status" style="width:100%;font-weight:700">Checking what this device supports…</p>
   <a class="offer" href="https://gumroad.com/l/rhjybz" target="_blank">This tool: $2</a>
   <a class="offer" href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
   <input id="key" placeholder="Paste your licence key" aria-label="Licence key" style="font:inherit;padding:10px 16px;border:0;border-radius:99px">
@@ -93,9 +94,10 @@ async function engine(q){
     };
   }
   const t=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.0');
-  const id='studioludens/birefnet-lite-512';
+  const best=q==='best';
+  const id=best?'wonfy/BiRefNet_lite-ONNX-webgpu':'studioludens/birefnet-lite-512';
   const processor=await t.AutoProcessor.from_pretrained(id);
-  const model=await t.AutoModel.from_pretrained(id,{device:'wasm',dtype:'fp32',progress_callback});
+  const model=await t.AutoModel.from_pretrained(id,best?{device:'webgpu',dtype:'fp32',model_file_name:'model_fp16',progress_callback}:{device:'wasm',dtype:'fp32',progress_callback});
   return loaded[q]=async(url,w,h)=>{
     const {pixel_values}=await processor(await (await t.RawImage.read(url)).rgb());
     let out=Object.values(await model({input_image:pixel_values}))[0][0];
@@ -185,9 +187,27 @@ $('#activate').onclick=async()=>{
     if(d.uses>5)throw Error('This key has been used too many times. Email appy@appys.co.');
     paid=true;
     try{localStorage.setItem(store,'yes')}catch{}
-    $('#keymsg').textContent='Unlocked. Press Full resolution PNG.';
+    $('#keymsg').textContent='Unlocked. Download at full resolution, or add your photo again with Best detail.';
   }catch(e){$('#keymsg').textContent=e.message}
 };
+
+// Best quality: either licence unlocks it, on devices with a suitable graphics chip
+(async()=>{
+  let gpu;
+  try{gpu=await navigator.gpu?.requestAdapter()}catch(e){console.warn(e)}
+  if(!gpu?.features.has('shader-f16')){
+    $('#compat').textContent='✗ Best detail is not supported on this device or browser. A licence still unlocks full-resolution downloads.';
+    return;
+  }
+  $('#compat').textContent='✓ This device has the graphics feature Best detail needs. A licence unlocks it and full-resolution downloads.';
+  $('#quality').add(new Option('Best detail, licence holders, about 123 MB','best'));
+  $('#quality').onchange=e=>{
+    if(e.target.value!=='best'||paid)return;
+    e.target.value='std';
+    $('#unlock').hidden=false;
+    $('#keymsg').textContent='Best detail needs a licence. Unlock, then choose it again.';
+  };
+})().catch(e=>console.warn(e));
 </script>
 </body>
 </html>
