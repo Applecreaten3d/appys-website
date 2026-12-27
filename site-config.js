@@ -86,12 +86,12 @@ window.SITE_CONFIG={
  ],
  "categories": [
   "All",
+  "Sketches",
   "Digital Art",
   "2D Animation",
   "3D Art",
   "3D Animation",
-  "Game Development",
-  "Sketches"
+  "Game Development"
  ],
  "works": [
   {
