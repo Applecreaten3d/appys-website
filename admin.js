@@ -44,6 +44,10 @@ const css=document.createElement('style');css.textContent=`body img,body video{-
 #appy-view{position:fixed;inset:0;width:100%;height:100%;z-index:2147483646;background:#000;overflow:hidden;cursor:auto}
 #appy-view .m{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:auto}
 #appy-view.fit .m,#appy-view video.m.portrait{object-fit:contain}
+#works .work--category-gallery{grid-column:1/-1!important;display:block!important;width:100%!important}
+#works .category-gallery{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:42vh;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+#works .category-gallery-item{display:block;aspect-ratio:4/3;overflow:hidden;border-radius:12px;cursor:zoom-in}
+#works .category-gallery-item img,#works .category-gallery-item video{width:100%;height:100%;object-fit:cover}
 .final-work-panel{background:#e9e5db!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #appy-view button{position:absolute;z-index:2;background:#0008;color:#fff;border:0;border-radius:40px;padding:12px 18px;font:16px system-ui;cursor:pointer}`;
 document.head.append(css);
@@ -52,7 +56,8 @@ const protect=()=>document.querySelectorAll('video').forEach(v=>{if(!v.closest('
 new MutationObserver(protect).observe(document.documentElement,{childList:true,subtree:true});protect();
 let box,list,n,from;
 function show(dir){const s=list[n],v=s.tagName==='VIDEO',el=document.createElement(v?'video':'img');el.className='m';el.src=s.currentSrc||s.src;if(v){el.controls=el.autoplay=el.loop=el.playsInline=true;el.setAttribute('controlsList','nodownload noremoteplayback');el.disablePictureInPicture=true}
-if(v)el.onloadedmetadata=()=>el.classList.toggle('portrait',el.videoHeight>el.videoWidth);box.querySelector('.m')?.remove();box.prepend(el);
+if(v)el.onloadedmetadata=()=>el.classList.toggle('portrait',el.videoHeight>el.videoWidth);box.querySelector('.m')?.remove();box.prepend(el);box.classList.remove('fit');
+if(!v){let z=1;box.onwheel=e=>{e.preventDefault();e.stopPropagation();z=Math.min(8,Math.max(.3,z*Math.exp(-e.deltaY*.0015)));if(z<1)box.classList.add('fit');else if(e.deltaY<0)box.classList.remove('fit');el.style.transition='transform .15s ease-out';el.style.transformOrigin=`${e.clientX/innerWidth*100}% ${e.clientY/innerHeight*100}%`;el.style.transform=`scale(${z})`}}else box.onwheel=e=>e.preventDefault();
 el.animate([{opacity:0,transform:`translateX(${v?0:dir*60}px) scale(${v?1:1.03})`},{opacity:1,transform:'none'}],{duration:450,easing:'cubic-bezier(.2,.8,.2,1)'})}
 function close(){if(!box)return;const b=box;box=null;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});b.querySelector('video')?.pause();b.animate([{opacity:1},{opacity:0,transform:`scale(.96)`}],{duration:250}).onfinish=()=>b.remove()}
 const step=d=>{n=(n+d+list.length)%list.length;show(d)};
@@ -63,7 +68,7 @@ box=document.createElement('div');box.id='appy-view';
 const add=(t,style,f)=>{const b=document.createElement('button');b.textContent=t;b.style.cssText=style;b.onclick=e=>{e.stopPropagation();f()};box.append(b)};
 add('✕','top:20px;right:20px',close);add('Fit / Fill','top:20px;left:20px',()=>box.classList.toggle('fit'));
 if(list.length>1){add('‹','left:20px;top:50%',()=>step(-1));add('›','right:20px;top:50%',()=>step(1))}
-box.onpointermove=e=>{const m=box.querySelector('.m');if(m&&m.tagName==='IMG')m.style.objectPosition=`${e.clientX/innerWidth*100}% ${e.clientY/innerHeight*100}%`};
+box.onpointermove=e=>{const m=box.querySelector('.m');if(m&&m.style.transform)m.style.transformOrigin=`${e.clientX/innerWidth*100}% ${e.clientY/innerHeight*100}%`;if(m&&m.tagName==='IMG')m.style.objectPosition=`${e.clientX/innerWidth*100}% ${e.clientY/innerHeight*100}%`};
 box.style.touchAction='none';document.body.append(box);show(0);
 box.animate([{clipPath:`inset(${from.top}px ${innerWidth-from.right}px ${innerHeight-from.bottom}px ${from.left}px round 12px)`},{clipPath:'inset(0 0 0 0 round 0)'}],{duration:500,easing:'cubic-bezier(.2,.8,.2,1)'});
 box.requestFullscreen?.().catch(()=>{})}
