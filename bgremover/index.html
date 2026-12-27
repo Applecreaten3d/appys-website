@@ -24,6 +24,10 @@ h1{font-size:clamp(3rem,10vw,6rem);line-height:1;animation:rise .8s cubic-bezier
 @keyframes scan{from{transform:translateY(-100%)}to{transform:none}}
 .offer{background:#ff5fa2;color:#120d35;font-weight:800;text-decoration:none;padding:10px 22px;border-radius:99px;animation:pulse 2s ease-in-out infinite}
 @keyframes pulse{50%{transform:scale(1.05)}}
+header{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:16px 24px}
+header a{color:#ffd43b;font-weight:700;text-decoration:none}
+header a:hover{text-decoration:underline}
+body{padding-top:80px}
 [hidden]{display:none!important}
 .row{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-items:center}
 button,select{font:inherit;font-weight:700;border:0;border-radius:99px;padding:10px 20px}
@@ -33,6 +37,7 @@ button{background:#ffd43b;color:#120d35;cursor:pointer}
 </head>
 <body>
 <i class="orb"></i><i class="orb"></i>
+<header><strong>Appy’s BG Remover</strong><a href="https://appys.co/">← appys.co home</a></header>
 <h1>Cut it out.</h1>
 <p>Remove a background without your photo leaving your device.</p>
 <label class="row">Quality <select id="quality"><option value="std">Standard, 44 MB download</option><option value="high">High detail, about 200 MB</option></select></label>
@@ -162,6 +167,10 @@ const TOOL_ID='Nj65Ymtka0zNIwHrxT-Wsw==',ALL_ID='j-xbN04faXUtCQPS6MCvYA==';
 let paid=false;
 try{paid=localStorage.getItem('bgLicence')==='yes'||localStorage.getItem('appysAll')==='yes'}catch{}
 
+// Licence holders only see the full-quality button
+const showPaid=()=>{$('#save').hidden=true;$('#unlock').hidden=true};
+if(paid)showPaid();
+
 function download(maxSide){
   const k=Math.min(1,maxSide/Math.max(cut.width,cut.height));
   const c=document.createElement('canvas');
@@ -187,7 +196,8 @@ $('#activate').onclick=async()=>{
     if(d.uses>5)throw Error('This key has been used too many times. Email appy@appys.co.');
     paid=true;
     try{localStorage.setItem(store,'yes')}catch{}
-    $('#keymsg').textContent='Unlocked. Download at full resolution, or add your photo again with Best detail.';
+    showPaid();
+    $('#msg').textContent='Unlocked. Download at full resolution, or add your photo again with Best detail.';
   }catch(e){$('#keymsg').textContent=e.message}
 };
 
