@@ -90,7 +90,8 @@ window.SITE_CONFIG={
   "2D Animation",
   "3D Art",
   "3D Animation",
-  "Game Development"
+  "Game Development",
+  "Sketches"
  ],
  "works": [
   {
@@ -381,6 +382,102 @@ window.SITE_CONFIG={
     }
    ],
    "mediaType": "video"
+  },
+  {
+   "title": "Sketchbook",
+   "category": "Sketches",
+   "description": "Lazy Lines: Fast sketches, minimum effort, maximum idea. Me figuring things out one stroke at a time.",
+   "link": "",
+   "media": "portfolio/media/1798394645269-01__2_.png",
+   "mediaItems": [
+    {
+     "media": "portfolio/media/1798394645269-01__2_.png",
+     "name": "01 (2).png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645269-01__3_.png",
+     "name": "01 (3).png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645269-01__4_.png",
+     "name": "01 (4).png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645269-01.png",
+     "name": "01.png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-1__2_.png",
+     "name": "1 (2).png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-1__3_.png",
+     "name": "1 (3).png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-1__4_.png",
+     "name": "1 (4).png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-1__5_.png",
+     "name": "1 (5).png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-1__6_.png",
+     "name": "1 (6).png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-1.png",
+     "name": "1.png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-02.png",
+     "name": "02.png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-2.png",
+     "name": "2.png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-03.png",
+     "name": "03.png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645270-b3.png",
+     "name": "b3.png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645271-I_dont_like_this_Rock.mp4",
+     "name": "I dont like this Rock.mp4",
+     "mediaType": "video"
+    },
+    {
+     "media": "portfolio/media/1798394645271-s1.png",
+     "name": "s1.png",
+     "mediaType": "image"
+    },
+    {
+     "media": "portfolio/media/1798394645271-Untitled-1.png",
+     "name": "Untitled-1.png",
+     "mediaType": "image"
+    }
+   ],
+   "mediaType": "image",
+   "asset": ""
   }
  ],
  "tuning": {
