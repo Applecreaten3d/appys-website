@@ -43,7 +43,8 @@ if(location.hash==='#admin')addEventListener('load',login);
 const css=document.createElement('style');css.textContent=`body img,body video{-webkit-user-drag:none;-webkit-touch-callout:none;user-select:none}
 #appy-view{position:fixed;inset:0;width:100%;height:100%;z-index:2147483646;background:#000;overflow:hidden;cursor:auto}
 #appy-view .m{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:auto}
-#appy-view.fit .m{object-fit:contain}
+#appy-view.fit .m,#appy-view video.m.portrait{object-fit:contain}
+.final-work-panel{background:#e9e5db!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #appy-view button{position:absolute;z-index:2;background:#0008;color:#fff;border:0;border-radius:40px;padding:12px 18px;font:16px system-ui;cursor:pointer}`;
 document.head.append(css);
 for(const t of ['contextmenu','dragstart'])addEventListener(t,e=>{if(e.target.closest?.('img,video,.category-gallery-item,#appy-view')&&!e.target.closest('#appy-admin'))e.preventDefault()},true);
@@ -51,7 +52,7 @@ const protect=()=>document.querySelectorAll('video').forEach(v=>{if(!v.closest('
 new MutationObserver(protect).observe(document.documentElement,{childList:true,subtree:true});protect();
 let box,list,n,from;
 function show(dir){const s=list[n],v=s.tagName==='VIDEO',el=document.createElement(v?'video':'img');el.className='m';el.src=s.currentSrc||s.src;if(v){el.controls=el.autoplay=el.loop=el.playsInline=true;el.setAttribute('controlsList','nodownload noremoteplayback');el.disablePictureInPicture=true}
-box.querySelector('.m')?.remove();box.prepend(el);
+if(v)el.onloadedmetadata=()=>el.classList.toggle('portrait',el.videoHeight>el.videoWidth);box.querySelector('.m')?.remove();box.prepend(el);
 el.animate([{opacity:0,transform:`translateX(${dir*60}px) scale(1.03)`},{opacity:1,transform:'none'}],{duration:450,easing:'cubic-bezier(.2,.8,.2,1)'})}
 function close(){if(!box)return;const b=box;box=null;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});b.querySelector('video')?.pause();b.animate([{opacity:1},{opacity:0,transform:`scale(.96)`}],{duration:250}).onfinish=()=>b.remove()}
 const step=d=>{n=(n+d+list.length)%list.length;show(d)};
