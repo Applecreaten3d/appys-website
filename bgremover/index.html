@@ -130,6 +130,8 @@ header a{display:inline-flex;align-items:center;min-height:44px}
 </style>
 <style>
 .app-only{display:none!important}.in-app .app-only:not([hidden]){display:inline-block!important}.in-app .web-only{display:none!important}
+#offerbox{color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(92vw,460px);margin:auto}
+#offerbox::backdrop{background:#000a}#offerbox .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}#offerbox [hidden]{display:none!important}
 #getapp{position:sticky;top:0;z-index:50;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px 14px;background:#171321;color:#fff}
 #getapp[hidden]{display:none}#getapp a{color:#fff;font-weight:700}
 </style>
@@ -175,17 +177,36 @@ header a{display:inline-flex;align-items:center;min-height:44px}
   </div>
 </div>
 <div id="unlock" class="row" hidden>
-  <p style="width:100%">Want the full-resolution PNG? Unlock it once, with no subscription.</p>
+  <p style="width:100%">Would you like the full-resolution PNG? You can support us with a one-time unlock<span class="web-only">, or watch one short ad for a free download</span>.</p>
   <p id="compat" role="status" style="width:100%;font-weight:700">Checking what this device supports…</p>
   <a class="offer web-only" href="https://gumroad.com/l/rhjybz" target="_blank">This tool: $2</a>
   <a class="offer web-only" href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
   <input class="web-only" id="key" placeholder="Paste your licence key" aria-label="Licence key" style="font:inherit;padding:10px 16px;border:0;border-radius:99px">
   <button class="web-only" id="activate">Unlock</button>
+  <button id="watchad" hidden>Watch one ad, download full resolution free</button>
   <button class="app-only" id="buy">Buy full version on Google Play</button>
   <button class="app-only" id="restore">Restore purchase</button>
   <button class="app-only" id="privacy">Ad privacy choices</button>
   <span id="keymsg" role="status"></span>
 </div>
+<dialog id="offerbox" aria-labelledby="offertitle">
+  <h2 id="offertitle">Get your full-resolution PNG</h2>
+  <p>With the full version you get:</p>
+  <ul>
+    <li>Full-resolution downloads every time</li>
+    <li>Best detail mode on supported devices</li>
+    <li>No ads</li>
+    <li>One-time payment, no subscription</li>
+  </ul>
+  <div class="row">
+    <a class="offer web-only" href="https://gumroad.com/l/rhjybz" target="_blank">This tool: $2</a>
+    <a class="offer web-only" href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
+    <button class="web-only" id="havekey">I have a key</button>
+    <button class="app-only" id="buy2">Buy full version on Google Play</button>
+  </div>
+  <p class="adpart">Or watch one short ad and get this image in full resolution, free.</p>
+  <div class="row"><button class="adpart" id="watchad2">Watch one ad</button><button id="nothanks">Not now</button></div>
+</dialog>
 <section id="gallery" aria-label="Your cutouts" hidden>
   <h2>Your cutouts</h2>
   <p>Saved only in this browser, on this device.</p>
@@ -436,7 +457,61 @@ function download(maxSide){
   c.toBlob(b=>saveFile(b,name+suffix+'.png'));
 }
 $('#save').onclick=()=>{download(1080);if(!paid)$('#unlock').hidden=false};
-$('#full').onclick=()=>paid?download(Infinity):$('#unlock').hidden=false;
+$('#full').onclick=()=>paid?download(Infinity):$('#offerbox').showModal();
+
+// Website only: an optional rewarded ad gives one full-resolution download.
+// Paste your Ad Manager ad unit path here, for example '/1234567/bg_rewarded'.
+const AD_UNIT='';
+// Open the page with ?adtest to try Google's sample ad
+const adUnit=new URLSearchParams(location.search).has('adtest')?'/22639388115/rewarded_web_example':AD_UNIT;
+const canAd=APP?typeof Android.fullByAd==='function':!!adUnit;
+$('#watchad').hidden=!canAd;
+document.querySelectorAll('.adpart').forEach(e=>e.hidden=!canAd);
+$('#nothanks').onclick=()=>$('#offerbox').close();
+$('#havekey').onclick=()=>{$('#offerbox').close();$('#unlock').hidden=false;$('#key').focus()};
+$('#buy2').onclick=()=>{$('#offerbox').close();Android.buy()};
+$('#watchad2').onclick=()=>{$('#offerbox').close();$('#watchad').onclick()};
+let adBusy=false;
+$('#watchad').onclick=()=>{
+  if(adBusy)return;adBusy=true;
+  const say=t=>$('#msg').textContent=t;
+  // Keep a copy of this cutout, in case another photo is opened during the ad
+  const copy=document.createElement('canvas'),file=name+suffix+'.png';
+  copy.width=cut.width;copy.height=cut.height;copy.getContext('2d').drawImage(cut,0,0);
+  // In the app, Android shows the AdMob ad and then saves the picture
+  if(APP){adBusy=false;copy.toBlob(b=>{const r=new FileReader();r.onload=()=>Android.fullByAd(r.result.split(',')[1],file);r.readAsDataURL(b)});return}
+  say('Loading the ad…');
+  let slot,ready=false,granted=false,timer;
+  const end=t=>{clearTimeout(timer);if(slot)googletag.destroySlots([slot]);slot=null;adBusy=false;say(t)};
+  const fail=()=>end('No ad is available right now. Please try again later, or get a licence.');
+  window.googletag=window.googletag||{cmd:[]};
+  if(!$('#gpt')){
+    const tag=document.createElement('script');tag.id='gpt';tag.async=true;
+    tag.src='https://securepubads.g.doubleclick.net/tag/js/gpt.js';
+    tag.onerror=()=>{tag.remove();fail()};
+    document.head.append(tag);
+  }
+  timer=setTimeout(fail,10000);
+  googletag.cmd.push(()=>{
+    if(!adBusy)return;
+    slot=googletag.defineOutOfPageSlot(adUnit,googletag.enums.OutOfPageFormat.REWARDED);
+    if(!slot)return fail();
+    const ads=googletag.pubads(),on=(type,fn)=>{
+      const h=e=>{if(e.slot===slot)fn(e)};ads.addEventListener(type,h);handlers.push([type,h]);
+    },handlers=[],off=()=>handlers.forEach(([t,h])=>ads.removeEventListener(t,h));
+    slot.addService(ads);
+    on('rewardedSlotReady',e=>{ready=true;clearTimeout(timer);say('');e.makeRewardedVisible()});
+    on('rewardedSlotGranted',()=>granted=true);
+    on('rewardedSlotClosed',()=>{
+      off();
+      if(granted){copy.toBlob(b=>saveFile(b,file));end('Thank you! Your full-resolution PNG is downloading.')}
+      else end('The ad was closed early, so nothing was downloaded.');
+    });
+    on('slotRenderEnded',e=>{if(e.isEmpty&&!ready){off();fail()}});
+    googletag.enableServices();
+    googletag.display(slot);
+  });
+};
 
 $('#activate').onclick=async()=>{
   $('#keymsg').textContent='Checking…';
