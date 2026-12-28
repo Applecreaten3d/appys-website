@@ -115,7 +115,39 @@ button,.pick{touch-action:manipulation;-webkit-tap-highlight-color:transparent;m
 #offerbox{color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(92vw,460px);margin:auto}#offerbox::backdrop{background:#000a}#offerbox [hidden],#getapp[hidden]{display:none!important}
 #getapp{display:flex;gap:12px;justify-content:center;align-items:center;padding:10px}
 </style>
-</head>
+<style>
+body{display:flex;flex-direction:column;align-items:center;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+header,#scene,.row,#controls,#library,#unlock{width:100%}
+#scene{max-width:none;flex:1 0 auto;height:auto;min-height:max(220px,calc(100svh - 320px))}
+#controls .dock{backdrop-filter:none;background:var(--card)}
+@media(min-width:900px){
+ body.loaded{padding-right:392px}
+ body.loaded>#controls{position:fixed;right:16px;top:16px;bottom:16px;width:360px;margin:0;overflow:auto;z-index:4}
+ body.loaded #controls .dock{position:static;display:grid;margin:0}
+ body.loaded .dock label{justify-content:space-between}
+ body.loaded .stage canvas{max-height:80dvh}
+}
+</style><style>
+/* editing: settings directly under the picture */
+body.loaded>.row{order:1}
+body.loaded>#unlock,body.loaded>#library{order:2}
+@media(max-width:899px){
+ body.loaded header{padding-top:max(8px,env(safe-area-inset-top));padding-bottom:4px}
+ body.loaded #controls>p{display:none}
+ body.loaded #controls .row{margin:8px 0;gap:8px}
+ body.loaded #controls .dock{position:static;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;padding:8px}
+ body.loaded .dock label{flex-direction:column;align-items:stretch;gap:0;padding:4px;min-height:0;font-size:.82rem}
+ body.loaded .dock input[type=range]{width:100%;height:28px}
+ body.loaded .dock label:has([type=checkbox]){flex-direction:row;align-items:center;gap:8px}
+ body.loaded .stage canvas{max-height:40dvh}
+}
+</style><style>
+/* start screen: controls sit right under the title, the group centred */
+#scene{flex:0 0 auto;height:min(43vw,50svh);min-height:160px;margin-top:auto}
+@media(orientation:portrait){#scene{height:min(48vw,46svh)}}
+body:not(.loaded)>#msg{margin-bottom:auto}
+.row{margin:10px 0}
+</style></head>
 <body>
 <canvas id="ambient" width="32" height="32" aria-hidden="true"></canvas>
 <canvas id="bglight" aria-hidden="true"></canvas>
@@ -219,19 +251,22 @@ gl.uniform1i(U('ill'),2);
 gl.uniform1i(U('img'),0);gl.uniform1i(U('dep'),1);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
 
 const dims=()=>[src.width,src.height];
-function size(full){
-  const [w,h]=dims(),cap=full?Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE)):1080,k=Math.min(1,cap/Math.max(w,h));
-  cv.width=Math.round(w*k/2)*2;cv.height=Math.round(h*k/2)*2;gl.viewport(0,0,cv.width,cv.height);
+const touch=matchMedia('(pointer:coarse)').matches;
+let shown,drawn='';
+function size(full,max){
+  const [w,h]=dims(),cap=full?Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE)):max||(touch?720:1080),k=Math.min(1,cap/Math.max(w,h));
+  cv.width=Math.round(w*k/2)*2;cv.height=Math.round(h*k/2)*2;drawn='';gl.viewport(0,0,cv.width,cv.height);
 }
 function render(){
   if(!frame)return;
   const f=frame;
+  if(shown!==f.data){shown=f.data;
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,imgTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,f.w,f.h,0,gl.RGBA,gl.UNSIGNED_BYTE,f.data);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,illTex);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,f.w,f.h,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,f.extra);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,f.w,f.h,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,f.extra);}
   gl.uniform1f(U('mean'),f.mean);
   for(const k of ['dark','relief','delight'])gl.uniform1f(U(k),+$('#'+k).value);
   gl.uniform1i(U('count'),lights.length);
@@ -242,7 +277,9 @@ function render(){
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
 (function loop(){
-  if(!busy)render();requestAnimationFrame(loop)})();
+  if(!busy&&frame){const k=JSON.stringify([lights,[...document.querySelectorAll('#controls input')].map(e=>[e.value,e.checked])]);
+    if(k!==drawn||shown!==frame.data){render();drawn=k}}
+  requestAnimationFrame(loop)})();
 
 // Level everything behind the subject, so the background gets no bumps of its own
 function findBackground(z){
@@ -383,7 +420,7 @@ navigator.gpu?.requestAdapter().then(g=>{if(g?.features.has('shader-f16'))$('#qr
 let note='';
 async function depth(){
   note='';
-  const [w,h]=dims(),k=Math.min(1,1024/Math.max(w,h));
+  const [w,h]=dims(),k=Math.min(1,(touch?768:1024)/Math.max(w,h));
   const c=Object.assign(document.createElement('canvas'),{width:Math.round(w*k),height:Math.round(h*k)});
   c.getContext('2d').drawImage(src,0,0,c.width,c.height);
   if(!$('#qrow').hidden&&$('#quality').value==='best'){
@@ -405,7 +442,7 @@ async function depthSmall(c){
     model=gpu?await load('webgpu','fp32').catch(e=>{console.warn(e);return load('wasm','q8')}):await load('wasm','q8');
   }
   // A larger model input gives finer shape
-  const side=770;
+  const side=touch?518:770;
   const ip=model.processor?.image_processor;
   if(ip)ip.size={width:side,height:side};
   const {predicted_depth:d}=await model(lib.RawImage.fromCanvas(c));
@@ -512,7 +549,7 @@ drawLights();
 
 $('#save').onclick=()=>{
   if(busy)return;
-  size(paid);render();
+  size(paid,1080);render();
   cv.toBlob(b=>{
     const file=name+'-relit.png';saveFile(b,file);keep(b,file);size(false)});
   if(!paid)$('#unlock').hidden=false;
@@ -616,7 +653,11 @@ let lamp='#ffd2a1';
   const mk=(t,code)=>{const x=g.createShader(t);g.shaderSource(x,code);g.compileShader(x);return x};
   const pr=g.createProgram();
   g.attachShader(pr,mk(g.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
-  g.attachShader(pr,mk(g.FRAGMENT_SHADER,`precision mediump float;
+  g.attachShader(pr,mk(g.FRAGMENT_SHADER,`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
 uniform sampler2D map;uniform vec2 size;uniform vec3 light,col;uniform float depth,scroll;
 float H(vec2 q){return texture2D(map,(q+vec2(0.,scroll))/size).r*depth;}
 void main(){
@@ -626,8 +667,8 @@ void main(){
   vec3 to=light-vec3(q,h),l=normalize(to);
   // Walk towards the light; anything taller than the ray blocks it
   float shade=1.,end=clamp((depth-h)/max(light.z-h,1.),0.,1.);
-  for(int i=1;i<=48;i++){
-    float t=end*float(i)/48.;
+  for(int i=1;i<=20;i++){
+    float t=end*float(i)/20.;
     shade=min(shade,clamp(1.-(H(q+to.xy*t)-(h+to.z*t))*.35,0.,1.));
   }
   float reach=1./(1.+dot(to.xy,to.xy)/(size.y*size.y*.8));
@@ -646,23 +687,29 @@ void main(){
   g.bindTexture(g.TEXTURE_2D,g.createTexture());
   for(const [k,v] of [['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE'],['MIN_FILTER','LINEAR']])g.texParameteri(g.TEXTURE_2D,g['TEXTURE_'+k],g[v]);
   const u=n=>g.getUniformLocation(pr,n);
-  let w=0,h=0,x=.2,y=.2,tx=x,ty=y,touched=matchMedia('(prefers-reduced-motion:reduce)').matches,last='';
+  let q=1,slow=0,prev=0,w=0,h=0,x=.2,y=.2,tx=x,ty=y,touched=matchMedia('(prefers-reduced-motion:reduce)').matches,last='';
   // Height map: the words sit where the start panel is; the rest of the wall is flat
   function build(){
-    w=c.width=innerWidth;h=c.height=innerHeight;g.viewport(0,0,w,h);
+    const k=Math.min(1,Math.sqrt((matchMedia('(pointer:coarse)').matches?450000:1100000)/(innerWidth*innerHeight)))*q;
+    w=c.width=Math.round(innerWidth*k);h=c.height=Math.round(innerHeight*k);g.viewport(0,0,w,h);
     const m=Object.assign(document.createElement('canvas'),{width:w,height:h}),d=m.getContext('2d');
     d.fillStyle='#000';d.fillRect(0,0,w,h);
-    const r=scene.getBoundingClientRect();
+    const b=scene.getBoundingClientRect(),r={width:b.width*k,height:b.height*k,top:b.top*k};
     let depth=0;
     if(r.width){
-      const lines=r.width/r.height<1.9?['Move the','light.']:['Move the light.'],mid=r.top+scrollY+r.height/2;
       d.textAlign='center';d.textBaseline='middle';d.font='800 100px Syne,system-ui,sans-serif';
-      const fs=Math.min(r.height*.34,100*r.width*.84/Math.max(...lines.map(t=>d.measureText(t).width)));
+      // Try each arrangement and keep the one that gives the biggest letters on this screen
+      let lines,fs=0;
+      for(const o of [['Move the light.'],['Move the','light.'],['Move','the','light.']]){
+        const f=Math.min(innerHeight*k*.5/(o.length*1.12),100*w*.8/Math.max(...o.map(t=>d.measureText(t).width)));
+        if(f>fs*1.04){fs=f;lines=o}}
+      const tall=Math.max(160,Math.round(fs*(lines.length*1.12+.3)/k));
+      if(Math.abs(b.height-tall)>2){scene.style.height=tall+'px';return build()}
+      const mid=r.top+scrollY*k+r.height/2;
       d.font=`800 ${fs}px Syne,system-ui,sans-serif`;
       const draw=dx=>lines.forEach((t,i)=>d.fillText(t,w/2+dx,mid+(i-(lines.length-1)/2)*fs*1.1));
-      // Soft edge drawn as a shadow, which works in every browser
-      d.shadowColor='#fff';d.shadowOffsetX=w*2;d.shadowBlur=fs*.08;draw(-w*2);
-      d.shadowColor='transparent';d.globalAlpha=.55;d.fillStyle='#fff';draw(0);
+      // Hard edges: flat-topped letters with straight sides
+      d.fillStyle='#fff';draw(0);
       depth=fs*.22;
     }
     g.texImage2D(g.TEXTURE_2D,0,g.RGB,g.RGB,g.UNSIGNED_BYTE,m);
@@ -681,9 +728,11 @@ void main(){
     if(!touched){tx=.5+.38*Math.sin(t/2400);ty=.35+.22*Math.cos(t/1900)}
     x+=(tx-x)*.12;y+=(ty-y)*.12;
     const now=x.toFixed(3)+y.toFixed(3)+lamp+scrollY;
-    if(now===last)return;last=now;
-    g.uniform1f(u('scroll'),scrollY);
-    g.uniform3f(u('light'),x*w,y*h,Math.min(h,700)*.18);
+    if(now===last||(last&&document.body.classList.contains('loaded'))){prev=0;return}last=now;
+    // Slow device: drop resolution until it keeps up
+    if(prev){slow=t-prev>28?slow+1:Math.max(0,slow-1);if(slow>12&&q>.5){q*=.75;slow=0;build()}}prev=t;
+    g.uniform1f(u('scroll'),scrollY*h/innerHeight);
+    g.uniform3f(u('light'),x*w,y*h,Math.min(h,w)*.22);
     g.uniform3fv(u('col'),[1,3,5].map(i=>parseInt(lamp.slice(i,i+2),16)/255));
     g.drawArrays(g.TRIANGLES,0,3);
   })();
@@ -697,16 +746,15 @@ for(const b of document.querySelectorAll('#lamps button'))b.onclick=()=>{
 };
 
 // Ambient colour, light marker and drag-and-drop
-const amb=$('#ambient').getContext('2d');let tick=0;
+let uiKey='';
 (function ui(){
-  const on=!cv.hidden;
+  const on=!cv.hidden,q=$('#quality');
+  const k=JSON.stringify([on,busy,sel,lights,q.value,q.disabled,$('#marks').children.length]);
+  if(k===uiKey)return requestAnimationFrame(ui);
+  uiKey=k;
   document.body.classList.toggle('loaded',on);
   document.body.classList.toggle('busy',busy);
-  if(on&&!busy){
-    if(tick++%6===0)amb.drawImage(src,0,0,32,32);
-    [...$('#marks').children].forEach((m,i)=>{m.style.left=lights[i].x*100+'%';m.style.top=lights[i].y*100+'%'});
-  }
-  const q=$('#quality');
+  if(on)[...$('#marks').children].forEach((m,i)=>{m.style.left=lights[i].x*100+'%';m.style.top=lights[i].y*100+'%'});
   $('.seg').classList.toggle('fast',q.value==='fast');
   for(const b of document.querySelectorAll('.seg button')){b.disabled=q.disabled;b.setAttribute('aria-pressed',b.dataset.q===q.value)}
   requestAnimationFrame(ui);
