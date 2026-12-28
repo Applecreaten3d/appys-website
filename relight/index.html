@@ -132,14 +132,19 @@ void main(){
   if(normals>.5){gl_FragColor=vec4(n.x*.5+.5,-n.y*.5+.5,n.z*.5+.5,1.);return;}
   vec3 base=texture2D(img,uv).rgb;
   // Brighten areas that were in shadow and tone down lit ones
-  base=clamp(base*pow(clamp(mean/max(texture2D(ill,uv).r,.04),.35,3.5),delight),0.,1.);
+  base=clamp(base*pow(clamp(mean/max(texture2D(ill,uv).r,.04),.35,3.5),delight*(1.-toon)),0.,1.);
   vec3 sum=vec3(0.);
   for(int i=0;i<16;i++){
     if(i>=count)break;
-    vec3 to=vec3((lp[i].x-uv.x)*aspect,lp[i].y-uv.y,lp[i].z+(z-.5)*.2);
-    float dist=length(to),lit=max(dot(n,to/dist),0.);
-    if(toon>.5)lit=step(.35,lit)*.55+step(.7,lit)*.45;
-    sum+=lc[i]*lit/(1.+dist*dist*3.);
+    if(toon>.5){
+      // One direction for the whole picture, no fading: each light is simply on or off
+      vec3 dir=normalize(vec3((lp[i].x-.5)*aspect*2.,(lp[i].y-.5)*2.,lp[i].z));
+      sum+=lc[i]*smoothstep(.58,.62,dot(n,dir))*.4;
+    }else{
+      vec3 to=vec3((lp[i].x-uv.x)*aspect,lp[i].y-uv.y,lp[i].z+(z-.5)*.2);
+      float dist=length(to);
+      sum+=lc[i]*max(dot(n,to/dist),0.)/(1.+dist*dist*3.);
+    }
   }
   gl_FragColor=vec4(base*(1.-dark)+base*sum*1.6,1.);
 }`));
@@ -181,7 +186,7 @@ function render(){
   if(!busy)render();requestAnimationFrame(loop)})();
 
 // Level everything behind the subject, so the background gets no bumps of its own
-function flattenBackground(z){
+function findBackground(z){
   const B=128,hist=new Array(B).fill(0);
   for(const v of z)hist[Math.round(Math.min(1,Math.max(0,v))*(B-1))]++;
   let sum=0,sq=0;hist.forEach((c,i)=>{sum+=i*c;sq+=i*i*c});
@@ -194,16 +199,30 @@ function flattenBackground(z){
     if(score>best){best=score;back=a;front=b}
   }
   // Only when the picture clearly splits into a near subject and a far background
-  if(!(best/total>.8))return z;
+  if(!(best/total>.8))return null;
   const level=back/(B-1),cut=level+(front/(B-1)-level)*.35;
-  return z.map(v=>v<cut?level:v);
+  return Uint8Array.from(z,v=>v<cut);
+}
+function flatten(z,mask){
+  if(!mask)return z;
+  let sum=0,n=0;z.forEach((v,i)=>{if(mask[i]){sum+=v;n++}});
+  const level=sum/n;
+  return n?z.map((v,i)=>mask[i]?level:v):z;
+}
+// Best model only: borrow the background cut-out from the smaller model, which finds it cleanly
+async function borrowedMask(c,w,h){
+  const s=await depthSmall(c),sorted=Float32Array.from(s.raw).sort();
+  const lo=sorted[s.raw.length*.01|0],range=sorted[s.raw.length*.99|0]-lo||1;
+  const mask=findBackground(Float32Array.from(s.raw,v=>(v-lo)/range));
+  return mask&&Uint8Array.from({length:w*h},(_,i)=>
+    mask[Math.floor((Math.floor(i/w)+.5)*s.h/h)*s.w+Math.floor((i%w+.5)*s.w/w)]);
 }
 // Turn raw depth into a clean normal map (16-bit slopes, plus depth)
-function normalMap(raw,w,h){
+function normalMap(raw,w,h,mask){
   const sorted=Float32Array.from(raw).sort(),lo=sorted[raw.length*.01|0],range=sorted[raw.length*.99|0]-lo||1;
   // Do not clip here: the nearest points are often the nose and forehead
   let z=Float32Array.from(raw,v=>(v-lo)/range);
-  if($('#flat').checked)z=flattenBackground(z);
+  if($('#flat').checked)z=flatten(z,mask||findBackground(z));
   const at=(a,x,y)=>a[Math.min(h-1,Math.max(0,y))*w+Math.min(w-1,Math.max(0,x))];
   // Remove grain: smooth several times at growing spacing, keeping real edges
   const long=Math.max(w,h);
@@ -285,10 +304,16 @@ async function depth(){
   const c=Object.assign(document.createElement('canvas'),{width:Math.round(w*k),height:Math.round(h*k)});
   c.getContext('2d').drawImage(src,0,0,c.width,c.height);
   if(!$('#qrow').hidden&&$('#quality').value==='best'){
-    try{const r=await depthLarge(c);return {...r,...lighting(c,r.w,r.h)}}
+    try{
+      const r=await depthLarge(c);
+      const mask=await borrowedMask(c,r.w,r.h).catch(e=>{console.warn(e);return null});
+      return {...r,mask,...lighting(c,r.w,r.h)}}
     catch(e){console.error(e);$('#quality').value='fast';$('#msg').textContent='Best model failed here, using Standard…'}
   }
-
+  const r=await depthSmall(c);
+  return {...r,...lighting(c,r.w,r.h)};
+}
+async function depthSmall(c){
   if(!model){
     lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
     const gpu=await navigator.gpu?.requestAdapter().catch(()=>null);
@@ -301,10 +326,10 @@ async function depth(){
   if(ip)ip.size={width:side,height:side};
   const {predicted_depth:d}=await model(lib.RawImage.fromCanvas(c));
   const [dh,dw]=d.dims.slice(-2);
-  return {w:dw,h:dh,raw:Float32Array.from(d.data),...lighting(c,dw,dh)};
+  return {w:dw,h:dh,raw:Float32Array.from(d.data)};
 }
 const finish=f=>{
-  const {slopes,depth}=normalMap(f.raw,f.w,f.h);
+  const {slopes,depth}=normalMap(f.raw,f.w,f.h,f.mask);
   f.data=slopes;f.extra=new Uint8Array(depth.length*2);
   depth.forEach((z,i)=>{f.extra[i*2]=f.ill[i];f.extra[i*2+1]=z});
   return f};
