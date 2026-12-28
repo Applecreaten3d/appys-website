@@ -120,7 +120,7 @@ body{display:flex;flex-direction:column;align-items:center;padding-bottom:calc(1
 header,#scene,.row,#controls,#library,#unlock{width:100%}
 #scene{max-width:none;flex:1 0 auto;height:auto;min-height:max(220px,calc(100svh - 320px))}
 #controls .dock{backdrop-filter:none;background:var(--card)}
-@media(min-width:900px){
+@media(max-width:0px){
  body.loaded{padding-right:392px}
  body.loaded>#controls{position:fixed;right:16px;top:16px;bottom:16px;width:360px;margin:0;overflow:auto;z-index:4}
  body.loaded #controls .dock{position:static;display:grid;margin:0}
@@ -159,7 +159,19 @@ body:not(.loaded)>#msg{margin-bottom:auto}
  .pick{width:92%;padding:4.5vw;text-align:center}
  #qrow{font-size:3.8vw;gap:2vw}.seg{width:92%;border-radius:4vw}.seg small{font-size:3.4vw}
 }
-</style><style>@media(orientation:portrait){#scene{margin-top:auto}}</style></head>
+</style><style>@media(orientation:portrait){#scene{margin-top:auto}}</style><style>
+@media(max-width:899px),(orientation:portrait){body.loaded>#msg{order:1}}
+@media(min-width:900px) and (orientation:landscape){
+ body.loaded{padding-right:392px}
+ body.loaded>#controls{position:fixed;inset:16px 16px 16px auto;width:360px;margin:0;padding:16px;overflow:hidden auto;z-index:4;background:var(--card);border:1px solid var(--line);border-radius:20px}
+ body.loaded #controls .row{width:100%;margin:10px 0}
+ body.loaded #controls .dock{position:static;display:grid;gap:2px;margin:0;padding:0;background:none;border:0;box-shadow:none}
+ body.loaded .dock label{justify-content:space-between;padding:7px 0}
+ body.loaded .dock label:has([type=checkbox]){justify-content:flex-start}
+ body.loaded .stage{margin-block:auto}
+ body.loaded .stage canvas{max-height:none;width:min(calc(100vw - 420px),calc((100dvh - 100px)*var(--ar,1)))}
+}
+</style></head>
 <body>
 <canvas id="ambient" width="32" height="32" aria-hidden="true"></canvas>
 <canvas id="bglight" aria-hidden="true"></canvas>
@@ -363,11 +375,13 @@ function normalMap(raw,w,h,mask){
   return {slopes:out,depth};
 }
 // Downloads a large file, picking up where it stopped if the connection drops
+let stopBest,downloading=false;
 async function download(url,size){
+  stopBest=new AbortController();downloading=true;
   const bytes=new Uint8Array(size);let got=0,why='';
   for(let tries=0;tries<5&&got<size;tries++){
     try{
-      const res=await fetch(url,got?{headers:{Range:`bytes=${got}-`}}:{});
+      const res=await fetch(url,{signal:stopBest.signal,headers:got?{Range:`bytes=${got}-`}:{}});
       if(!res.ok)throw Error('server said '+res.status);
       if(res.status!==206)got=0;
       const reader=res.body.getReader();
@@ -376,8 +390,9 @@ async function download(url,size){
         bytes.set(value,got);got+=value.length;
         $('#msg').textContent=`Downloading model: ${Math.floor(got/size*100)}%`;
       }
-    }catch(e){why=e.message;console.warn(e);await new Promise(ok=>setTimeout(ok,1000*(tries+1)))}
+    }catch(e){if(stopBest.signal.aborted){downloading=false;throw e}why=e.message;console.warn(e);await new Promise(ok=>setTimeout(ok,1000*(tries+1)))}
   }
+  downloading=false;
   if(got!==size)throw Error('download did not finish'+(why?` (${why})`:''));
   return bytes;
 }
@@ -440,7 +455,7 @@ async function depth(){
       const r=await depthLarge(c);
       const mask=await borrowedMask(c,r.w,r.h).catch(e=>{console.warn(e);return null});
       return {...r,mask,...lighting(c,r.w,r.h)}}
-    catch(e){console.error(e);$('#quality').value='fast';note=`Best could not run (${e.message||e}), so Fast was used.`;$('#msg').textContent=note}
+    catch(e){console.error(e);$('#quality').value='fast';note=stopBest?.signal.aborted?'Best download cancelled, so Fast was used.':`Best could not run (${e.message||e}), so Fast was used.`;$('#msg').textContent=note}
   }
   const r=await depthSmall(c);
   return {...r,...lighting(c,r.w,r.h)};
@@ -653,6 +668,7 @@ if(matchMedia('(pointer:coarse)').matches||navigator.deviceMemory<8)$('#quality'
 // Depth quality buttons drive the hidden select
 for(const b of document.querySelectorAll('.seg button'))b.onclick=()=>{
   const q=$('#quality');if(q.value===b.dataset.q)return;
+  if(busy){if(downloading&&b.dataset.q==='fast')stopBest.abort();return}
   q.value=b.dataset.q;q.onchange();
 };
 
@@ -761,14 +777,14 @@ for(const b of document.querySelectorAll('#lamps button'))b.onclick=()=>{
 let uiKey='';
 (function ui(){
   const on=!cv.hidden,q=$('#quality');
-  const k=JSON.stringify([on,busy,sel,lights,q.value,q.disabled,$('#marks').children.length]);
+  const k=JSON.stringify([on,busy,sel,lights,q.value,q.disabled,downloading,$('#marks').children.length]);
   if(k===uiKey)return requestAnimationFrame(ui);
   uiKey=k;
   document.body.classList.toggle('loaded',on);
   document.body.classList.toggle('busy',busy);
   if(on)[...$('#marks').children].forEach((m,i)=>{m.style.left=lights[i].x*100+'%';m.style.top=lights[i].y*100+'%'});
   $('.seg').classList.toggle('fast',q.value==='fast');
-  for(const b of document.querySelectorAll('.seg button')){b.disabled=q.disabled;b.setAttribute('aria-pressed',b.dataset.q===q.value)}
+  for(const b of document.querySelectorAll('.seg button')){b.disabled=q.disabled&&!(downloading&&b.dataset.q==='fast');b.setAttribute('aria-pressed',b.dataset.q===q.value)}
   requestAnimationFrame(ui);
 })();
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
@@ -844,6 +860,21 @@ if(APP){
   b.onclick=()=>(d.fullscreenElement?d.exitFullscreen():root.requestFullscreen({navigationUI:'hide'})).catch(e=>console.warn(e));
   d.addEventListener('fullscreenchange',()=>b.textContent=d.fullscreenElement?'Exit full screen':'Full screen');
   head.insertBefore(b,head.lastElementChild);
+})();
+</script>
+<script>
+(()=>{
+  const d=document,$=s=>d.querySelector(s),wide=matchMedia('(min-width:900px) and (orientation:landscape)');
+  const items=[$('.pick').parentElement,$('#qrow'),$('#msg')],home=d.createComment('pickers'),cv=$('#view');
+  items[0].before(home);
+  function place(){
+    const side=wide.matches&&d.body.classList.contains('loaded');
+    if(side!==$('#controls').contains(items[0]))side?$('#controls').prepend(...items):home.after(...items);
+    cv.parentElement.style.setProperty('--ar',cv.width/cv.height);
+  }
+  new MutationObserver(place).observe(d.body,{attributeFilter:['class']});
+  new MutationObserver(place).observe(cv,{attributeFilter:['width','height','hidden']});
+  wide.addEventListener('change',place);
 })();
 </script>
 </body>
