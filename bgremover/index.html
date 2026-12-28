@@ -150,7 +150,7 @@ body.loaded #drop{padding:10px 24px}
  h1 br{display:inline}
  body.loaded h1{font-size:13vw} body.loaded h1 br{display:none}
 }
-</style></head>
+</style><style>h1 br,body.loaded h1 br{display:inline!important}</style></head>
 <body>
 <div id="getapp" hidden><span>Get the <b>Appy’s Cut it out</b> app</span>
 <a href="https://play.google.com/store/apps/details?id=co.appys.bgremover">Install from Google Play</a><button id="getclose" aria-label="Close">✕</button></div>
@@ -789,6 +789,28 @@ $('#fill').onclick=async()=>{
   addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')last=entry=null});
 })();
 gallery().catch(e=>console.warn(e));
+</script>
+<script>
+// The title picks its own line breaks and size to suit the screen
+(()=>{
+  const h=document.querySelector('h1'),spans=h.querySelectorAll('span');
+  const set=t=>spans.forEach(e=>e.innerHTML=t);
+  function fit(){
+    h.style.transition='none';
+    if(document.body.classList.contains('loaded')){h.style.fontSize='';set('Cut it out.');return}
+    h.style.fontSize='100px';
+    let best=0,text;
+    for(const t of ['Cut it out.','Cut it<br>out.','Cut<br>it<br>out.']){
+      set(t);
+      const f=100*Math.min(innerWidth*.8/h.offsetWidth,innerHeight*.45/h.offsetHeight);
+      if(f>best*1.04){best=f;text=t}
+    }
+    set(text);h.style.fontSize=best+'px';
+  }
+  addEventListener('resize',fit);
+  new MutationObserver(fit).observe(document.body,{attributeFilter:['class']});
+  document.fonts.ready.then(fit);fit();
+})();
 </script>
 </body>
 </html>
