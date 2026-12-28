@@ -147,7 +147,19 @@ body.loaded>#unlock,body.loaded>#library{order:2}
 @media(orientation:portrait){#scene{height:min(48vw,46svh)}}
 body:not(.loaded)>#msg{margin-bottom:auto}
 .row{margin:10px 0}
-</style></head>
+</style><style>
+#lamps{margin-top:28px}
+/* tall phone showing a desktop-width page: size everything from the width */
+@media(min-width:700px) and (max-aspect-ratio:13/20){
+ body{font-size:3.8vw}
+ header{padding-block:4vw}.brand{font-size:5.4vw!important}
+ #lamps{gap:5vw;margin-top:6vw}#lamps button{width:10vw;height:10vw}
+ #hint{font-size:3.7vw;max-width:90vw}
+ button,.pick{font-size:4.1vw!important;border-radius:3vw}
+ .pick{width:92%;padding:4.5vw;text-align:center}
+ #qrow{font-size:3.8vw;gap:2vw}.seg{width:92%;border-radius:4vw}.seg small{font-size:3.4vw}
+}
+</style><style>@media(orientation:portrait){#scene{margin-top:auto}}</style></head>
 <body>
 <canvas id="ambient" width="32" height="32" aria-hidden="true"></canvas>
 <canvas id="bglight" aria-hidden="true"></canvas>
@@ -826,7 +838,7 @@ if(APP){
 // Full screen button for Android browsers (the Android app handles this natively)
 (()=>{
   const d=document,root=d.documentElement,head=d.querySelector('header');
-  if(window.Android||!d.fullscreenEnabled||!/Android/i.test(navigator.userAgent))return;
+  if(window.Android||!d.fullscreenEnabled||!matchMedia('(pointer:coarse)').matches)return;
   const b=d.createElement('button');b.type='button';b.textContent='Full screen';
   b.style.cssText='min-height:44px;padding:8px 14px;font-size:.85rem';
   b.onclick=()=>(d.fullscreenElement?d.exitFullscreen():root.requestFullscreen({navigationUI:'hide'})).catch(e=>console.warn(e));
