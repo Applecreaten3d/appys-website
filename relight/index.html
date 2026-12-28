@@ -143,7 +143,7 @@ body.loaded>#unlock,body.loaded>#library{order:2}
 }
 </style><style>
 /* start screen: controls sit right under the title, the group centred */
-#scene{flex:0 0 auto;height:min(43vw,50svh);min-height:160px;margin-top:auto}
+#scene{flex:0 0 auto;height:min(43vw,50svh);min-height:160px;margin-top:1svh}
 @media(orientation:portrait){#scene{height:min(48vw,46svh)}}
 body:not(.loaded)>#msg{margin-bottom:auto}
 .row{margin:10px 0}
@@ -701,7 +701,7 @@ void main(){
       // Try each arrangement and keep the one that gives the biggest letters on this screen
       let lines,fs=0;
       for(const o of [['Move the light.'],['Move the','light.'],['Move','the','light.']]){
-        const f=Math.min(innerHeight*k*.5/(o.length*1.12),100*w*.8/Math.max(...o.map(t=>d.measureText(t).width)));
+        const f=Math.min(innerHeight*k*.43/(o.length*1.12),100*w*.7/Math.max(...o.map(t=>d.measureText(t).width)));
         if(f>fs*1.04){fs=f;lines=o}}
       const tall=Math.max(160,Math.round(fs*(lines.length*1.12+.3)/k));
       if(Math.abs(b.height-tall)>2){scene.style.height=tall+'px';return build()}
@@ -821,6 +821,18 @@ if(APP){
   document.querySelector('[data-q="fast"]').click(); // lighter model suits phones
   setPro(false);Android.ready();
 }else if(PLAY_LIVE&&/Android/i.test(navigator.userAgent))$('#getapp').hidden=false;
+</script>
+<script>
+// Full screen button for Android browsers (the Android app handles this natively)
+(()=>{
+  const d=document,root=d.documentElement,head=d.querySelector('header');
+  if(window.Android||!d.fullscreenEnabled||!/Android/i.test(navigator.userAgent))return;
+  const b=d.createElement('button');b.type='button';b.textContent='Full screen';
+  b.style.cssText='min-height:44px;padding:8px 14px;font-size:.85rem';
+  b.onclick=()=>(d.fullscreenElement?d.exitFullscreen():root.requestFullscreen({navigationUI:'hide'})).catch(e=>console.warn(e));
+  d.addEventListener('fullscreenchange',()=>b.textContent=d.fullscreenElement?'Exit full screen':'Full screen');
+  head.insertBefore(b,head.lastElementChild);
+})();
 </script>
 </body>
 </html>
