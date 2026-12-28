@@ -76,7 +76,7 @@ body.drag .pick{transform:scale(1.15)}
 <canvas id="ambient" width="32" height="32" aria-hidden="true"></canvas>
 <header><strong>Appy’s Relight</strong><a href="https://appys.co/">← appys.co home</a></header>
 <h1>Move the light.</h1>
-<p>Relight a picture or a clip of up to 15 seconds, on your own device.</p>
+<p>Relight a picture or a clip of up to 15 seconds (1 minute with a licence), on your own device.</p>
 <div class="sun" aria-hidden="true"></div>
 <div class="row"><label class="pick">Choose image or video<input id="file" type="file" accept="image/*,video/*"></label></div>
 <div class="row" id="qrow" hidden><label class="quality"><span>Depth quality</span><select id="quality"><option value="best">Best · 672 MB</option><option value="fast">Fast · smaller download</option></select></label></div>
@@ -100,7 +100,7 @@ body.drag .pick{transform:scale(1.15)}
 </div>
 <div id="unlock" class="row" hidden>
   <p id="compat" role="status" style="width:100%"></p>
-  <p style="width:100%">Unlock full resolution. Pay once, keep it.</p>
+  <p style="width:100%">Unlock full resolution and 1-minute videos. Pay once, keep it.</p>
   <a href="https://gumroad.com/l/jjjas" target="_blank">Relight: $2</a>
   <a href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
   <input id="key" type="text" placeholder="Licence key" aria-label="Licence key">
@@ -114,7 +114,7 @@ if(!gl){
   document.querySelector('.pick').hidden=true;
   throw Error('WebGL is unavailable');
 }
-let src,frames=[],lights=[{x:.25,y:.25,color:'#ffb45a',power:1.4,height:.3}],sel=0,busy=false,model,lib,isVideo=false,exporting=false,name='relit',paid=false;
+let src,frames=[],lights=[{x:.25,y:.25,color:'#ffb45a',power:1.4,height:.3}],sel=0,busy=false,model,lib,isVideo=false,longClip=false,exporting=false,name='relit',paid=false;
 try{paid=localStorage.getItem('appysAll')==='yes'||localStorage.getItem('relightLicence')==='yes'}catch{}
 $('#showkey').hidden=paid;
 
@@ -255,7 +255,7 @@ async function loadLarge(){
 async function depthLarge(c){
   const {ort,session}=await loadLarge();
   // Keep the picture's shape; each side must be a multiple of 14
-  const k=(isVideo?518:728)/Math.max(c.width,c.height),fit=v=>Math.max(14,Math.round(v*k/14)*14);
+  const k=(isVideo?(longClip?392:518):728)/Math.max(c.width,c.height),fit=v=>Math.max(14,Math.round(v*k/14)*14);
   const w=fit(c.width),h=fit(c.height),N=w*h;
   const x=Object.assign(document.createElement('canvas'),{width:w,height:h}).getContext('2d');
   x.drawImage(c,0,0,w,h);
@@ -291,7 +291,7 @@ async function depth(){
       {device:gpu?'webgpu':'wasm',dtype:gpu?'fp32':'q8'});
   }
   // A larger model input gives finer shape; video stays smaller to save time
-  const side=isVideo?518:770;
+  const side=isVideo?(longClip?392:518):770;
   const ip=model.processor?.image_processor;
   if(ip)ip.size={width:side,height:side};
   const {predicted_depth:d}=await model(lib.RawImage.fromCanvas(c));
@@ -299,6 +299,13 @@ async function depth(){
   return {w:dw,h:dh,raw:Float32Array.from(d.data),...lighting(c,dw,dh)};
 }
 const finish=f=>{f.data=normalMap(f.raw,f.w,f.h);return f};
+// Keep video depth in half the memory; only its relative values matter
+function compact(raw){
+  let lo=Infinity,hi=-Infinity;
+  for(const v of raw){if(v<lo)lo=v;if(v>hi)hi=v}
+  const k=65535/(hi-lo||1);
+  return Uint16Array.from(raw,v=>(v-lo)*k);
+}
 // Estimate the existing light as a heavily blurred brightness map
 function lighting(source,w,h){
   const c=Object.assign(document.createElement('canvas'),{width:w,height:h}),x=c.getContext('2d');
@@ -327,14 +334,21 @@ $('#file').onchange=async e=>{
     if(isVideo){
       src=Object.assign(document.createElement('video'),{muted:true,playsInline:true,preload:'auto'});
       const ready=once(src,'loadeddata');src.src=url;await ready;
-      if(!(src.duration<=15.5))throw Error('Please use a clip of 15 seconds or less.');
+      const limit=paid?60:15;
+      if(!(src.duration<=limit+.5)){
+        if(!paid)$('#unlock').hidden=false;
+        throw Error(paid?'Please use a clip of 1 minute or less.':'Free clips can be up to 15 seconds. A licence allows 1 minute.');
+      }
+      longClip=src.duration>15.5;
+      let last;
       const n=Math.ceil(src.duration*FPS);
       for(let i=0;i<n;i++){
         const seeked=once(src,'seeked');src.currentTime=i/FPS+.001;await seeked;
-        const f=await depth(),prev=frames[i-1];
+        const f=await depth();
         // Blend with the previous frame to reduce flicker
-        if(prev&&prev.raw.length===f.raw.length)f.raw.forEach((v,j)=>f.raw[j]=v*.65+prev.raw[j]*.35);
-        frames.push(finish(f));$('#msg').textContent=`Reading depth: ${i+1} of ${n}`;
+        if(last&&last.length===f.raw.length)f.raw.forEach((v,j)=>f.raw[j]=v*.65+last[j]*.35);
+        last=f.raw;
+        finish(f);f.raw=compact(f.raw);frames.push(f);$('#msg').textContent=`Reading depth: ${i+1} of ${n}`;
       }
       src.currentTime=0;src.loop=true;await src.play();
     }else{
