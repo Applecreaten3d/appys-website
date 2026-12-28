@@ -199,6 +199,7 @@ body:not(.loaded)>#msg{margin-bottom:auto}
     <label>Darkness <input id="dark" type="range" min="0" max="1" step=".05" value=".45"></label>
     <label>Light distance <input id="height" type="range" min=".05" max="1" step=".01" value=".3"></label>
     <label>Depth <input id="relief" type="range" min="0" max="8" step=".1" value="3"></label>
+    <label><input id="behind" type="checkbox"> Light behind subject</label>
     <label><input id="flat" type="checkbox" checked> Flat background</label>
     <label><input id="normals" type="checkbox"> Show normal map</label>
   </div>
@@ -588,7 +589,7 @@ $('#flat').onchange=()=>{if(!busy&&frame)finish(frame)};
 // Several lights: two free, up to 16 with a licence
 const FREE=2,MAX=16,KEYS=['color','power','height'];
 function select(i){
-  sel=i;for(const k of KEYS)$('#'+k).value=lights[i][k];drawLights();
+  sel=i;for(const k of KEYS)$('#'+k).value=lights[i][k];$('#behind').checked=!!lights[i].back;drawLights();
 }
 function drawLights(){
   const chips=$('#chips'),marks=$('#marks');chips.innerHTML=marks.innerHTML='';
@@ -600,6 +601,7 @@ function drawLights(){
   });
   $('#remove').disabled=lights.length<2;
 }
+$('#behind').onchange=e=>{lights[sel].back=e.target.checked};
 $('#add').onclick=()=>{
   if(lights.length>=(paid?MAX:FREE)){
     if(paid)$('#msg').textContent=`The limit is ${MAX} lights.`;
@@ -613,17 +615,12 @@ $('#add').onclick=()=>{
 $('#remove').onclick=()=>{if(lights.length<2)return;lights.splice(sel,1);select(Math.max(0,sel-1))};
 for(const k of KEYS)$('#'+k).addEventListener('input',e=>{lights[sel][k]=k==='color'?e.target.value:+e.target.value;if(k==='color')drawLights()});
 const at=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r]};
-// Dragging left to right keeps the light in front; right to left takes it behind the subject
-let turn=0;
-const move=e=>{const [x,y]=at(e),l=lights[sel];
-  if(x-turn>.015){l.back=false;turn=x}else if(turn-x>.015){l.back=true;turn=x}
-  else turn=l.back?Math.min(turn,x):Math.max(turn,x);
-  Object.assign(l,{x,y})};
+const move=e=>{const [x,y]=at(e);Object.assign(lights[sel],{x,y})};
 cv.onpointerdown=e=>{
   cv.setPointerCapture(e.pointerId);
   // Pressing on a marker picks that light up
   const [x,y,r]=at(e),i=lights.findIndex(l=>Math.hypot((l.x-x)*r.width,(l.y-y)*r.height)<24);
-  if(i>=0)select(i);turn=x;move(e);
+  if(i>=0)select(i);move(e);
 };
 cv.onpointermove=e=>{if(e.buttons)move(e)};
 drawLights();
