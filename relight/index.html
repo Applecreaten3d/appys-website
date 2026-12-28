@@ -76,9 +76,9 @@ body.drag .pick{transform:scale(1.15)}
 <canvas id="ambient" width="32" height="32" aria-hidden="true"></canvas>
 <header><strong>Appy’s Relight</strong><a href="https://appys.co/">← appys.co home</a></header>
 <h1>Move the light.</h1>
-<p>Relight a picture or a clip of up to 15 seconds (1 minute with a licence), on your own device.</p>
+<p>Relight a picture on your own device.</p>
 <div class="sun" aria-hidden="true"></div>
-<div class="row"><label class="pick">Choose image or video<input id="file" type="file" accept="image/*,video/*"></label></div>
+<div class="row"><label class="pick">Choose image<input id="file" type="file" accept="image/*"></label></div>
 <div class="row" id="qrow" hidden><label class="quality"><span>Depth quality</span><select id="quality"><option value="best">Best · 672 MB</option><option value="fast">Fast · smaller download</option></select></label></div>
 <p id="msg" role="status"></p>
 <div class="stage"><canvas id="view" hidden></canvas><span id="marks"></span></div>
@@ -100,21 +100,21 @@ body.drag .pick{transform:scale(1.15)}
 </div>
 <div id="unlock" class="row" hidden>
   <p id="compat" role="status" style="width:100%"></p>
-  <p style="width:100%">Unlock full resolution and 1-minute videos. Pay once, keep it.</p>
+  <p style="width:100%">Unlock full resolution and up to 16 lights. Pay once, keep it.</p>
   <a href="https://gumroad.com/l/jjjas" target="_blank">Relight: $2</a>
   <a href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
   <input id="key" type="text" placeholder="Licence key" aria-label="Licence key">
   <button id="activate">Unlock</button>
 </div>
 <script type="module">
-const $=s=>document.querySelector(s),cv=$('#view'),FPS=12;
+const $=s=>document.querySelector(s),cv=$('#view');
 const gl=cv.getContext('webgl',{preserveDrawingBuffer:true});
 if(!gl){
   document.querySelector('#msg').textContent='This browser or device cannot run Relight. Please do not buy a licence for it.';
   document.querySelector('.pick').hidden=true;
   throw Error('WebGL is unavailable');
 }
-let src,frames=[],lights=[{x:.25,y:.25,color:'#ffb45a',power:1.4,height:.3}],sel=0,busy=false,model,lib,isVideo=false,longClip=false,exporting=false,name='relit',paid=false;
+let src,frame,lights=[{x:.25,y:.25,color:'#ffb45a',power:1.4,height:.3}],sel=0,busy=false,model,lib,name='relit',paid=false;
 try{paid=localStorage.getItem('appysAll')==='yes'||localStorage.getItem('relightLicence')==='yes'}catch{}
 $('#showkey').hidden=paid;
 
@@ -153,14 +153,14 @@ const imgTex=tex(0),depTex=tex(1),illTex=tex(2);
 gl.uniform1i(U('ill'),2);
 gl.uniform1i(U('img'),0);gl.uniform1i(U('dep'),1);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
 
-const dims=()=>[src.videoWidth||src.width,src.videoHeight||src.height];
+const dims=()=>[src.width,src.height];
 function size(full){
-  const [w,h]=dims(),cap=full?Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE)):isVideo?720:1080,k=Math.min(1,cap/Math.max(w,h));
+  const [w,h]=dims(),cap=full?Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE)):1080,k=Math.min(1,cap/Math.max(w,h));
   cv.width=Math.round(w*k/2)*2;cv.height=Math.round(h*k/2)*2;gl.viewport(0,0,cv.width,cv.height);
 }
 function render(){
-  if(!frames.length)return;
-  const f=frames[Math.min(frames.length-1,Math.round((src.currentTime||0)*FPS))];
+  if(!frame)return;
+  const f=frame;
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,imgTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depTex);
@@ -255,7 +255,7 @@ async function loadLarge(){
 async function depthLarge(c){
   const {ort,session}=await loadLarge();
   // Keep the picture's shape; each side must be a multiple of 14
-  const k=(isVideo?(longClip?392:518):728)/Math.max(c.width,c.height),fit=v=>Math.max(14,Math.round(v*k/14)*14);
+  const k=728/Math.max(c.width,c.height),fit=v=>Math.max(14,Math.round(v*k/14)*14);
   const w=fit(c.width),h=fit(c.height),N=w*h;
   const x=Object.assign(document.createElement('canvas'),{width:w,height:h}).getContext('2d');
   x.drawImage(c,0,0,w,h);
@@ -290,8 +290,8 @@ async function depth(){
     model=await lib.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',
       {device:gpu?'webgpu':'wasm',dtype:gpu?'fp32':'q8'});
   }
-  // A larger model input gives finer shape; video stays smaller to save time
-  const side=isVideo?(longClip?392:518):770;
+  // A larger model input gives finer shape
+  const side=770;
   const ip=model.processor?.image_processor;
   if(ip)ip.size={width:side,height:side};
   const {predicted_depth:d}=await model(lib.RawImage.fromCanvas(c));
@@ -299,13 +299,6 @@ async function depth(){
   return {w:dw,h:dh,raw:Float32Array.from(d.data),...lighting(c,dw,dh)};
 }
 const finish=f=>{f.data=normalMap(f.raw,f.w,f.h);return f};
-// Keep video depth in half the memory; only its relative values matter
-function compact(raw){
-  let lo=Infinity,hi=-Infinity;
-  for(const v of raw){if(v<lo)lo=v;if(v>hi)hi=v}
-  const k=65535/(hi-lo||1);
-  return Uint16Array.from(raw,v=>(v-lo)*k);
-}
 // Estimate the existing light as a heavily blurred brightness map
 function lighting(source,w,h){
   const c=Object.assign(document.createElement('canvas'),{width:w,height:h}),x=c.getContext('2d');
@@ -325,44 +318,22 @@ const once=(el,ev)=>new Promise((ok,no)=>{el.addEventListener(ev,ok,{once:true})
 
 $('#file').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
-  if(!file||busy||exporting)return;
-  busy=true;frames=[];cv.hidden=$('#controls').hidden=true;src?.pause?.();
+  if(!file||busy)return;
+  if(!file.type.startsWith('image/')){$('#msg').textContent='Please choose an image file.';return}
+  busy=true;frame=null;cv.hidden=$('#controls').hidden=true;
   $('#msg').textContent='Getting the depth model ready…';
   try{
-    isVideo=file.type.startsWith('video/');name=file.name.replace(/\.\w+$/,'');
-    const url=URL.createObjectURL(file);
-    if(isVideo){
-      src=Object.assign(document.createElement('video'),{muted:true,playsInline:true,preload:'auto'});
-      const ready=once(src,'loadeddata');src.src=url;await ready;
-      const limit=paid?60:15;
-      if(!(src.duration<=limit+.5)){
-        if(!paid)$('#unlock').hidden=false;
-        throw Error(paid?'Please use a clip of 1 minute or less.':'Free clips can be up to 15 seconds. A licence allows 1 minute.');
-      }
-      longClip=src.duration>15.5;
-      let last;
-      const n=Math.ceil(src.duration*FPS);
-      for(let i=0;i<n;i++){
-        const seeked=once(src,'seeked');src.currentTime=i/FPS+.001;await seeked;
-        const f=await depth();
-        // Blend with the previous frame to reduce flicker
-        if(last&&last.length===f.raw.length)f.raw.forEach((v,j)=>f.raw[j]=v*.65+last[j]*.35);
-        last=f.raw;
-        finish(f);f.raw=compact(f.raw);frames.push(f);$('#msg').textContent=`Reading depth: ${i+1} of ${n}`;
-      }
-      src.currentTime=0;src.loop=true;await src.play();
-    }else{
-      src=new Image();const ready=once(src,'load');src.src=url;await ready;
-      frames=[finish(await depth())];
-    }
+    name=file.name.replace(/\.\w+$/,'');
+    src=new Image();const ready=once(src,'load');src.src=URL.createObjectURL(file);await ready;
+    frame=finish(await depth());
     size(false);cv.hidden=$('#controls').hidden=false;$('#msg').textContent='';
-    $('#save').textContent=paid?'Download full resolution':isVideo?'Free video (720 px)':'Free PNG (1080 px)';
-  }catch(err){console.error(err);frames=[];$('#msg').textContent='That did not work: '+err.message}
+    $('#save').textContent=paid?'Download full resolution':'Free PNG (1080 px)';
+  }catch(err){console.error(err);frame=null;$('#msg').textContent='That did not work: '+err.message}
   busy=false;
 };
 
-// Rebuild the normal maps when the background setting changes
-$('#flat').onchange=()=>{if(!busy&&!exporting)frames.forEach(finish)};
+// Rebuild the normal map when the background setting changes
+$('#flat').onchange=()=>{if(!busy&&frame)finish(frame)};
 
 // Several lights: two free, up to 16 with a licence
 const FREE=2,MAX=16,KEYS=['color','power','height'];
@@ -402,30 +373,13 @@ cv.onpointerdown=e=>{
 cv.onpointermove=e=>{if(e.buttons)move(e)};
 drawLights();
 
-function download(blob,ext){
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'-relit.'+ext;a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-}
-$('#save').onclick=async()=>{
-  if(exporting||busy)return;
+$('#save').onclick=()=>{
+  if(busy)return;
   size(paid);render();
-  if(!isVideo){cv.toBlob(b=>{download(b,'png');size(false)});if(!paid)$('#unlock').hidden=false;return}
-  exporting=true;$('#save').disabled=true;$('#msg').textContent='Recording. Keep this tab open.';
-  try{
-    src.pause();src.loop=false;
-    if(src.currentTime){const s=once(src,'seeked');src.currentTime=0;await s}
-    src.muted=false;
-    const stream=cv.captureStream(30);
-    src.captureStream?.().getAudioTracks().forEach(t=>stream.addTrack(t));
-    const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-    const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:12e6}),parts=[];
-    rec.ondataavailable=e=>parts.push(e.data);
-    const stopped=new Promise(ok=>rec.onstop=ok),ended=once(src,'ended');
-    rec.start();await src.play();await ended;rec.stop();await stopped;
-    download(new Blob(parts,{type}),type.split('/')[1]);$('#msg').textContent='Saved.';
-    if(!paid)$('#unlock').hidden=false;
-  }catch(err){console.error(err);$('#msg').textContent='Export failed: '+err.message}
-  src.muted=true;src.loop=true;src.play();size(false);exporting=false;$('#save').disabled=false;
+  cv.toBlob(b=>{
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'-relit.png';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);size(false)});
+  if(!paid)$('#unlock').hidden=false;
 };
 $('#showkey').onclick=()=>$('#unlock').hidden=false;
 $('#activate').onclick=async()=>{
@@ -459,9 +413,7 @@ fetch('/portfolio/').then(async r=>{
 // Tell visitors what this device can do before they buy
 (async()=>{
   const gpu=await navigator.gpu?.requestAdapter().catch(()=>null);
-  const video=window.MediaRecorder&&cv.captureStream;
   $('#compat').textContent=[gpu?'✓ Graphics acceleration available':'! No graphics acceleration: it may be slow',
-     video?'✓ Video export features found':'✗ Video export is not supported here',
      'Largest size: '+Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE))+' px'].join(' · ');
 })();
 
@@ -470,9 +422,9 @@ const amb=$('#ambient').getContext('2d');let tick=0;
 (function ui(){
   const on=!cv.hidden;
   document.body.classList.toggle('loaded',on);
-  document.body.classList.toggle('busy',busy||exporting);
+  document.body.classList.toggle('busy',busy);
   if(on&&!busy){
-    if(tick++%6===0)amb.drawImage(cv,0,0,32,32);
+    if(tick++%6===0)amb.drawImage(src,0,0,32,32);
     [...$('#marks').children].forEach((m,i)=>{m.style.left=lights[i].x*100+'%';m.style.top=lights[i].y*100+'%'});
   }
   requestAnimationFrame(ui);
