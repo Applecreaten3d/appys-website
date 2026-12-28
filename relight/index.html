@@ -125,8 +125,9 @@ gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`precision mediump float;
 varying vec2 uv;uniform sampler2D img,dep,ill;uniform float delight,mean;uniform vec3 lp[16],lc[16];uniform int count;
 uniform float dark,height,relief,aspect,toon,normals;
 void main(){
-  vec3 m=texture2D(dep,uv).rgb;
-  vec2 g=(m.rg*255.-128.)/32.;
+  vec4 m=texture2D(dep,uv);
+  vec2 g=(m.rg*255.+m.ba-128.)/32.;
+  float z=texture2D(ill,uv).a;
   vec3 n=normalize(vec3(-g*relief/3.,1.));
   if(normals>.5){gl_FragColor=vec4(n.x*.5+.5,-n.y*.5+.5,n.z*.5+.5,1.);return;}
   vec3 base=texture2D(img,uv).rgb;
@@ -135,7 +136,7 @@ void main(){
   vec3 sum=vec3(0.);
   for(int i=0;i<16;i++){
     if(i>=count)break;
-    vec3 to=vec3((lp[i].x-uv.x)*aspect,lp[i].y-uv.y,lp[i].z+(m.b-.5)*.2);
+    vec3 to=vec3((lp[i].x-uv.x)*aspect,lp[i].y-uv.y,lp[i].z+(z-.5)*.2);
     float dist=length(to),lit=max(dot(n,to/dist),0.);
     if(toon>.5)lit=step(.35,lit)*.55+step(.7,lit)*.45;
     sum+=lc[i]*lit/(1.+dist*dist*3.);
@@ -164,9 +165,9 @@ function render(){
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,imgTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depTex);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,f.w,f.h,0,gl.RGB,gl.UNSIGNED_BYTE,f.data);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,f.w,f.h,0,gl.RGBA,gl.UNSIGNED_BYTE,f.data);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,illTex);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,f.w,f.h,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,f.ill);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,f.w,f.h,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,f.extra);
   gl.uniform1f(U('mean'),f.mean);
   for(const k of ['dark','relief','delight'])gl.uniform1f(U(k),+$('#'+k).value);
   gl.uniform1i(U('count'),lights.length);
@@ -197,7 +198,7 @@ function flattenBackground(z){
   const level=back/(B-1),cut=level+(front/(B-1)-level)*.35;
   return z.map(v=>v<cut?level:v);
 }
-// Turn raw depth into a clean normal map (RGB = slope x, slope y, depth)
+// Turn raw depth into a clean normal map (16-bit slopes, plus depth)
 function normalMap(raw,w,h){
   const sorted=Float32Array.from(raw).sort(),lo=sorted[raw.length*.01|0],range=sorted[raw.length*.99|0]-lo||1;
   // Do not clip here: the nearest points are often the nose and forehead
@@ -217,18 +218,22 @@ function normalMap(raw,w,h){
     }
     soft=next;
   }
-  const near=Math.max(2,Math.round(long/250)),wide=Math.max(6,Math.round(long/50)),out=new Uint8Array(w*h*3);
+  const near=Math.max(2,Math.round(long/250)),wide=Math.max(6,Math.round(long/50)),out=new Uint8Array(w*h*4),depth=new Uint8Array(w*h);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const c=soft[y*w+x],g=[0,0];
-    // Use the gentler side of each pixel so outlines do not become walls
+    // Lean towards the gentler side so outlines do not become walls. The blend is
+    // gradual, because switching sharply from side to side draws lines
     for(const s of [near,wide])for(let axis=0;axis<2;axis++){
       const dx=axis?0:s,dy=axis?s:0,a=c-at(soft,x-dx,y-dy),b=at(soft,x+dx,y+dy)-c;
-      g[axis]+=(Math.abs(a)<Math.abs(b)?a:b)/s*.5}
+      const e=(2*s/long)**2,p=1/(a*a+e),q=1/(b*b+e);
+      g[axis]+=(a*p+b*q)/(p+q)/s*.5}
     // Limit steep slopes without ever flattening them
-    const m=Math.hypot(g[0],g[1])*long*.6,fade=.6*long/Math.sqrt(1+(m/2.5)**2),i=(y*w+x)*3;
-    for(let axis=0;axis<2;axis++)out[i+axis]=Math.round(128+Math.max(-127,Math.min(127,g[axis]*fade*32)));
-    out[i+2]=Math.round(Math.min(1,Math.max(0,c))*255)}
-  return out;
+    const m=Math.hypot(g[0],g[1])*long*.6,fade=.6*long/Math.sqrt(1+(m/2.5)**2),i=(y*w+x)*4;
+    for(let axis=0;axis<2;axis++){
+      const v=128+Math.max(-127,Math.min(126,g[axis]*fade*32)),whole=Math.floor(v);
+      out[i+axis]=whole;out[i+2+axis]=Math.round((v-whole)*255)}
+    depth[y*w+x]=Math.round(Math.min(1,Math.max(0,c))*255)}
+  return {slopes:out,depth};
 }
 // Depth Anything 3 Mono Large (Apache-2.0), 16-bit build
 let large;
@@ -298,7 +303,11 @@ async function depth(){
   const [dh,dw]=d.dims.slice(-2);
   return {w:dw,h:dh,raw:Float32Array.from(d.data),...lighting(c,dw,dh)};
 }
-const finish=f=>{f.data=normalMap(f.raw,f.w,f.h);return f};
+const finish=f=>{
+  const {slopes,depth}=normalMap(f.raw,f.w,f.h);
+  f.data=slopes;f.extra=new Uint8Array(depth.length*2);
+  depth.forEach((z,i)=>{f.extra[i*2]=f.ill[i];f.extra[i*2+1]=z});
+  return f};
 // Estimate the existing light as a heavily blurred brightness map
 function lighting(source,w,h){
   const c=Object.assign(document.createElement('canvas'),{width:w,height:h}),x=c.getContext('2d');
