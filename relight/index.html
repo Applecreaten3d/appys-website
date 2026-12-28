@@ -114,7 +114,7 @@ if(!gl){
   document.querySelector('.pick').hidden=true;
   throw Error('WebGL is unavailable');
 }
-let src,frame,lights=[{x:.25,y:.25,color:'#ffb45a',power:1.4,height:.3}],sel=0,busy=false,model,lib,name='relit',paid=false;
+let src,frame,made={},lights=[{x:.25,y:.25,color:'#ffb45a',power:1.4,height:.3}],sel=0,busy=false,model,lib,name='relit',paid=false;
 try{paid=localStorage.getItem('appysAll')==='yes'||localStorage.getItem('relightLicence')==='yes'}catch{}
 $('#showkey').hidden=paid;
 
@@ -329,6 +329,7 @@ async function depthSmall(c){
   return {w:dw,h:dh,raw:Float32Array.from(d.data)};
 }
 const finish=f=>{
+  f.flat=$('#flat').checked;
   const {slopes,depth}=normalMap(f.raw,f.w,f.h,f.mask);
   f.data=slopes;f.extra=new Uint8Array(depth.length*2);
   depth.forEach((z,i)=>{f.extra[i*2]=f.ill[i];f.extra[i*2+1]=z});
@@ -354,16 +355,34 @@ $('#file').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
   if(!file||busy)return;
   if(!file.type.startsWith('image/')){$('#msg').textContent='Please choose an image file.';return}
-  busy=true;frame=null;cv.hidden=$('#controls').hidden=true;
+  busy=true;frame=null;made={};$('#quality').disabled=true;cv.hidden=$('#controls').hidden=true;
   $('#msg').textContent='Getting the depth model ready…';
   try{
     name=file.name.replace(/\.\w+$/,'');
     src=new Image();const ready=once(src,'load');src.src=URL.createObjectURL(file);await ready;
-    frame=finish(await depth());
+    frame=finish(await depth());made[$('#quality').value]=frame;
     size(false);cv.hidden=$('#controls').hidden=false;$('#msg').textContent='';
     $('#save').textContent=paid?'Download full resolution':'Free PNG (1080 px)';
   }catch(err){console.error(err);frame=null;$('#msg').textContent='That did not work: '+err.message}
-  busy=false;
+  busy=false;$('#quality').disabled=false;
+};
+
+// Switch models on the current picture; results already worked out are reused
+$('#quality').onchange=async()=>{
+  if(busy||!frame)return;
+  const q=$('#quality').value;
+  busy=true;$('#quality').disabled=true;
+  try{
+    let next=made[q];
+    if(!next){
+      $('#msg').textContent='Reading depth with the other model…';
+      next=finish(await depth());made[$('#quality').value]=next;
+    }else if(next.flat!==$('#flat').checked)finish(next);
+    frame=next;
+    // Keep the notice if Best failed and the Fast model was used instead
+    if($('#quality').value===q)$('#msg').textContent='';
+  }catch(err){console.error(err);$('#msg').textContent='That did not work: '+err.message}
+  busy=false;$('#quality').disabled=false;
 };
 
 // Rebuild the normal map when the background setting changes
