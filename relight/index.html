@@ -24,12 +24,12 @@ button:focus-visible,a:focus-visible,.pick:focus-within{outline:3px solid var(--
 .pick,#save,#activate{background:var(--blue);border-color:var(--blue);color:#111}
 .pick{padding:16px 40px}
 #file{position:absolute;opacity:0;width:1px}
-#scene{position:relative;max-width:1100px;margin:0 auto;height:clamp(260px,46vw,480px);touch-action:pan-y;cursor:none;animation:rise .7s}
-#relief{display:block;width:100%;height:100%;border-radius:24px;box-shadow:none;cursor:none}
+#scene{position:relative;max-width:1100px;margin:0 auto;height:clamp(260px,46vw,480px);animation:rise .7s}
+body>#bglight{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:0;border-radius:0;box-shadow:none;pointer-events:none}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #scene.flat{height:auto;padding:60px 0;cursor:auto}
 #scene.flat h1{position:static;width:auto;height:auto;clip-path:none;font:800 clamp(2.4rem,8vw,5.5rem)/1.15 Syne,system-ui,sans-serif}
-#scene.flat #relief,#scene.flat+#lamps{display:none}
+#scene.flat+#lamps{display:none}
 #hint{color:var(--mute);font-size:.92rem;margin-top:4px}
 #lamps{display:flex;justify-content:center;gap:14px;margin:12px 0 4px}
 #lamps button{width:30px;height:30px;padding:0;border-radius:50%;background:var(--c);border:3px solid var(--bg);outline-offset:2px}
@@ -81,15 +81,16 @@ body.drag .pick{transform:scale(1.12)}
 </head>
 <body>
 <canvas id="ambient" width="32" height="32" aria-hidden="true"></canvas>
+<canvas id="bglight" aria-hidden="true"></canvas>
 <header><button type="button" class="brand" id="home">Appy’s Relight</button><a href="https://appys.co/">← appys.co home</a></header>
-<div id="scene"><h1>Move the light.</h1><canvas id="relief" role="img" aria-label="Move the light, in raised letters. Arrow keys move the light." tabindex="0"></canvas></div>
+<div id="scene" tabindex="0" aria-label="Move the light. Arrow keys move the light."><h1>Move the light.</h1></div>
 <div id="lamps" role="group" aria-label="Light colour">
 <button type="button" style="--c:#ffd2a1" data-c="#ffd2a1" aria-label="Warm" aria-pressed="true"></button>
 <button type="button" style="--c:#5fd4c8" data-c="#5fd4c8" aria-label="Teal" aria-pressed="false"></button>
 <button type="button" style="--c:#ff7a6b" data-c="#ff7a6b" aria-label="Coral" aria-pressed="false"></button>
 <button type="button" style="--c:#8fa8ff" data-c="#8fa8ff" aria-label="Blue" aria-pressed="false"></button>
 </div>
-<p id="hint">Move across the letters to light them, then try your own picture.</p>
+<p id="hint">Move your cursor to steer the light, then try your own picture.</p>
 <div class="row"><label class="pick">Choose image<input id="file" type="file" accept="image/*"></label></div>
 <div class="row" id="qrow" hidden><span>Depth quality</span><div class="seg" role="group" aria-label="Depth quality"><button type="button" data-q="best" aria-pressed="true">Best<small>672 MB</small></button><button type="button" data-q="fast" aria-pressed="false">Fast<small>Smaller download</small></button></div><select id="quality" hidden><option value="best">Best</option><option value="fast">Fast</option></select></div>
 <p id="msg" role="status"></p>
@@ -265,6 +266,25 @@ function normalMap(raw,w,h,mask){
     depth[y*w+x]=Math.round(Math.min(1,Math.max(0,c))*255)}
   return {slopes:out,depth};
 }
+// Downloads a large file, picking up where it stopped if the connection drops
+async function download(url,size){
+  const bytes=new Uint8Array(size);let got=0,why='';
+  for(let tries=0;tries<5&&got<size;tries++){
+    try{
+      const res=await fetch(url,got?{headers:{Range:`bytes=${got}-`}}:{});
+      if(!res.ok)throw Error('server said '+res.status);
+      if(res.status!==206)got=0;
+      const reader=res.body.getReader();
+      for(;;){
+        const {done,value}=await reader.read();if(done)break;
+        bytes.set(value,got);got+=value.length;
+        $('#msg').textContent=`Downloading model: ${Math.floor(got/size*100)}%`;
+      }
+    }catch(e){why=e.message;console.warn(e);await new Promise(ok=>setTimeout(ok,1000*(tries+1)))}
+  }
+  if(got!==size)throw Error('download did not finish'+(why?` (${why})`:''));
+  return bytes;
+}
 // Depth Anything 3 Mono Large (Apache-2.0), 16-bit build
 let large;
 async function loadLarge(){
@@ -275,16 +295,19 @@ async function loadLarge(){
   const store=await caches.open('relight-models').catch(()=>null);
   // Free the space used by the old 4-bit model
   await store?.delete('https://huggingface.co/Jens-Duttke/Depth-Anything-3-MONO-ONNX/resolve/main/da-v3-mono-large_q4f16_opset21_optimized.onnx');
-  let res=await store?.match(url);
-  if(!res){
-    res=await fetch(url);if(!res.ok)throw Error('Model download failed ('+res.status+')');
-    const total=+res.headers.get('content-length'),reader=res.body.getReader(),parts=[];let got=0;
-    for(;;){const {done,value}=await reader.read();if(done)break;parts.push(value);got+=value.length;
-      $('#msg').textContent=`Downloading model: ${total?Math.round(got/total*100)+'%':Math.round(got/1e6)+' MB'}`}
-    res=new Response(new Blob(parts));
-    await store?.put(url,res.clone()).catch(e=>console.warn(e));
+  const SIZE=671628147;
+  let bytes;
+  const saved=await store?.match(url);
+  if(saved){
+    bytes=new Uint8Array(await saved.arrayBuffer());
+    // A cut-off copy would fail for ever, so throw it away
+    if(bytes.length!==SIZE){bytes=null;await store.delete(url)}
   }
-  const bytes=new Uint8Array(await res.arrayBuffer());
+  if(!bytes){
+    bytes=await download(url,SIZE);
+    await store?.put(url,new Response(bytes)).catch(e=>console.warn(e));
+  }
+  $('#msg').textContent='Starting the model…';
   return large={ort,session:await ort.InferenceSession.create(bytes,{executionProviders:['webgpu']})};
 }
 async function depthLarge(c){
@@ -310,7 +333,9 @@ async function depthLarge(c){
 }
 // Offer the large model only where the graphics chip can run it
 navigator.gpu?.requestAdapter().then(g=>{if(g?.features.has('shader-f16'))$('#qrow').hidden=false}).catch(e=>console.warn(e));
+let note='';
 async function depth(){
+  note='';
   const [w,h]=dims(),k=Math.min(1,1024/Math.max(w,h));
   const c=Object.assign(document.createElement('canvas'),{width:Math.round(w*k),height:Math.round(h*k)});
   c.getContext('2d').drawImage(src,0,0,c.width,c.height);
@@ -319,7 +344,7 @@ async function depth(){
       const r=await depthLarge(c);
       const mask=await borrowedMask(c,r.w,r.h).catch(e=>{console.warn(e);return null});
       return {...r,mask,...lighting(c,r.w,r.h)}}
-    catch(e){console.error(e);$('#quality').value='fast';$('#msg').textContent='Best model failed here, using Fast…'}
+    catch(e){console.error(e);$('#quality').value='fast';note=`Best could not run (${e.message||e}), so Fast was used.`;$('#msg').textContent=note}
   }
   const r=await depthSmall(c);
   return {...r,...lighting(c,r.w,r.h)};
@@ -328,8 +353,9 @@ async function depthSmall(c){
   if(!model){
     lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
     const gpu=await navigator.gpu?.requestAdapter().catch(()=>null);
-    model=await lib.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',
-      {device:gpu?'webgpu':'wasm',dtype:gpu?'fp32':'q8'});
+    const load=(device,dtype)=>lib.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',{device,dtype,
+      progress_callback:p=>{if(p.status==='progress'&&p.file.includes('onnx'))$('#msg').textContent=`Downloading model: ${Math.floor(p.progress)}%`}});
+    model=gpu?await load('webgpu','fp32').catch(e=>{console.warn(e);return load('wasm','q8')}):await load('wasm','q8');
   }
   // A larger model input gives finer shape
   const side=770;
@@ -372,9 +398,9 @@ $('#file').onchange=async e=>{
     name=file.name.replace(/\.\w+$/,'');
     src=new Image();const ready=once(src,'load');src.src=URL.createObjectURL(file);await ready;
     frame=finish(await depth());made[$('#quality').value]=frame;
-    size(false);cv.hidden=$('#controls').hidden=false;$('#msg').textContent='';
+    size(false);cv.hidden=$('#controls').hidden=false;$('#msg').textContent=note;
     $('#save').textContent=paid?'Download full resolution':'Free PNG (1080 px)';
-  }catch(err){console.error(err);frame=null;$('#msg').textContent='That did not work: '+err.message}
+  }catch(err){console.error(err);frame=null;$('#msg').textContent='That did not work: '+err.message+(/fetch|download|import/i.test(err.message)?'. The model could not be downloaded: check your connection, and open the page on your website, not in a preview window.':'')}
   busy=false;$('#quality').disabled=false;
 };
 
@@ -536,15 +562,15 @@ for(const b of document.querySelectorAll('.seg button'))b.onclick=()=>{
 // Start screen: raised letters lit by the pointer, with the shadows they really cast
 let lamp='#ffd2a1';
 (async()=>{
-  const scene=$('#scene'),c=$('#relief'),g=c.getContext('webgl');
-  if(!g){scene.classList.add('flat');return}
+  const scene=$('#scene'),c=$('#bglight'),g=c.getContext('webgl');
+  if(!g){scene.classList.add('flat');c.hidden=true;return}
   await document.fonts.load('800 100px Syne').catch(()=>{});
   const mk=(t,code)=>{const x=g.createShader(t);g.shaderSource(x,code);g.compileShader(x);return x};
   const pr=g.createProgram();
   g.attachShader(pr,mk(g.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
   g.attachShader(pr,mk(g.FRAGMENT_SHADER,`precision mediump float;
-uniform sampler2D map;uniform vec2 size;uniform vec3 light,col;uniform float depth;
-float H(vec2 q){return texture2D(map,q/size).r*depth;}
+uniform sampler2D map;uniform vec2 size;uniform vec3 light,col;uniform float depth,scroll;
+float H(vec2 q){return texture2D(map,(q+vec2(0.,scroll))/size).r*depth;}
 void main(){
   vec2 q=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y);
   float h=H(q),e=1.5;
@@ -561,13 +587,10 @@ void main(){
   vec3 stuff=mix(vec3(.17,.175,.19),vec3(.62,.62,.64),smoothstep(.1,.7,h/depth));
   float diff=max(dot(n,l),0.),spec=pow(max(dot(n,normalize(l+vec3(0.,0.,1.))),0.),40.);
   vec3 lit=stuff*(.26+col*diff*shade*reach*1.25)+col*spec*shade*reach*.22;
-  // Fade into the page at the edges
-  vec2 d=min(q,size-q)/(size.y*.22);
-  vec3 bg=vec3(13.,14.,16.)/255.;
-  gl_FragColor=vec4(mix(bg,lit,clamp(min(d.x,d.y),0.,1.))+(grain-.5)*.018,1.);
+  gl_FragColor=vec4(lit+(grain-.5)*.018,1.);
 }`));
   g.linkProgram(pr);
-  if(!g.getProgramParameter(pr,g.LINK_STATUS)){scene.classList.add('flat');return}
+  if(!g.getProgramParameter(pr,g.LINK_STATUS)){scene.classList.add('flat');c.hidden=true;return}
   g.useProgram(pr);
   g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);
@@ -576,36 +599,42 @@ void main(){
   for(const [k,v] of [['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE'],['MIN_FILTER','LINEAR']])g.texParameteri(g.TEXTURE_2D,g['TEXTURE_'+k],g[v]);
   const u=n=>g.getUniformLocation(pr,n);
   let w=0,h=0,x=.2,y=.2,tx=x,ty=y,touched=matchMedia('(prefers-reduced-motion:reduce)').matches,last='';
-  // Height map: the words, softened at the edges so they catch the light
+  // Height map: the words sit where the start panel is; the rest of the wall is flat
   function build(){
-    const k=Math.min(devicePixelRatio,1.5);
-    w=c.width=Math.round(c.clientWidth*k);h=c.height=Math.round(c.clientHeight*k);g.viewport(0,0,w,h);
+    w=c.width=innerWidth;h=c.height=innerHeight;g.viewport(0,0,w,h);
     const m=Object.assign(document.createElement('canvas'),{width:w,height:h}),d=m.getContext('2d');
-    const lines=w/h<1.9?['Move the','light.']:['Move the light.'];
-    d.fillStyle='#000';d.fillRect(0,0,w,h);d.textAlign='center';d.textBaseline='middle';
-    d.font='800 100px Syne,system-ui,sans-serif';
-    const fs=Math.min(h*.34,100*w*.84/Math.max(...lines.map(t=>d.measureText(t).width)));
-    d.font=`800 ${fs}px Syne,system-ui,sans-serif`;
-    const draw=dx=>lines.forEach((t,i)=>d.fillText(t,w/2+dx,h/2+(i-(lines.length-1)/2)*fs*1.1));
-    // Soft edge drawn as a shadow, which works in every browser
-    d.shadowColor='#fff';d.shadowOffsetX=w*2;d.shadowBlur=fs*.08;draw(-w*2);
-    d.shadowColor='transparent';d.globalAlpha=.55;d.fillStyle='#fff';draw(0);
+    d.fillStyle='#000';d.fillRect(0,0,w,h);
+    const r=scene.getBoundingClientRect();
+    let depth=0;
+    if(r.width){
+      const lines=r.width/r.height<1.9?['Move the','light.']:['Move the light.'],mid=r.top+scrollY+r.height/2;
+      d.textAlign='center';d.textBaseline='middle';d.font='800 100px Syne,system-ui,sans-serif';
+      const fs=Math.min(r.height*.34,100*r.width*.84/Math.max(...lines.map(t=>d.measureText(t).width)));
+      d.font=`800 ${fs}px Syne,system-ui,sans-serif`;
+      const draw=dx=>lines.forEach((t,i)=>d.fillText(t,w/2+dx,mid+(i-(lines.length-1)/2)*fs*1.1));
+      // Soft edge drawn as a shadow, which works in every browser
+      d.shadowColor='#fff';d.shadowOffsetX=w*2;d.shadowBlur=fs*.08;draw(-w*2);
+      d.shadowColor='transparent';d.globalAlpha=.55;d.fillStyle='#fff';draw(0);
+      depth=fs*.22;
+    }
     g.texImage2D(g.TEXTURE_2D,0,g.RGB,g.RGB,g.UNSIGNED_BYTE,m);
-    g.uniform2f(u('size'),w,h);g.uniform1f(u('depth'),fs*.22);last='';
+    g.uniform2f(u('size'),w,h);g.uniform1f(u('depth'),depth);last='';
   }
-  new ResizeObserver(()=>{if(c.clientWidth)build()}).observe(c);
-  const aim=e=>{touched=true;const r=c.getBoundingClientRect();tx=(e.clientX-r.left)/r.width;ty=(e.clientY-r.top)/r.height};
-  scene.onpointerdown=aim;scene.onpointermove=aim;
-  c.onkeydown=e=>{const d={ArrowLeft:[-.07,0],ArrowRight:[.07,0],ArrowUp:[0,-.1],ArrowDown:[0,.1]}[e.key];
+  new ResizeObserver(build).observe(scene);
+  addEventListener('resize',build);
+  const aim=e=>{touched=true;tx=e.clientX/innerWidth;ty=e.clientY/innerHeight};
+  addEventListener('pointerdown',aim);addEventListener('pointermove',aim);
+  scene.onkeydown=e=>{const d={ArrowLeft:[-.07,0],ArrowRight:[.07,0],ArrowUp:[0,-.1],ArrowDown:[0,.1]}[e.key];
     if(d){e.preventDefault();touched=true;tx=Math.min(1,Math.max(0,tx+d[0]));ty=Math.min(1,Math.max(0,ty+d[1]))}};
   (function draw(t=0){
     requestAnimationFrame(draw);
-    if(!w||!c.clientWidth)return;
+    if(!w)return;
     if(!touched){tx=.5+.38*Math.sin(t/2400);ty=.35+.22*Math.cos(t/1900)}
     x+=(tx-x)*.12;y+=(ty-y)*.12;
-    const now=x.toFixed(3)+y.toFixed(3)+lamp;
+    const now=x.toFixed(3)+y.toFixed(3)+lamp+scrollY;
     if(now===last)return;last=now;
-    g.uniform3f(u('light'),x*w,y*h,h*.24);
+    g.uniform1f(u('scroll'),scrollY);
+    g.uniform3f(u('light'),x*w,y*h,Math.min(h,700)*.18);
     g.uniform3fv(u('col'),[1,3,5].map(i=>parseInt(lamp.slice(i,i+2),16)/255));
     g.drawArrays(g.TRIANGLES,0,3);
   })();
