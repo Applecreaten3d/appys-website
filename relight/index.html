@@ -260,9 +260,11 @@ void main(){
     if(i>=count)break;
       vec3 to=vec3((lp[i].x-uv.x)*aspect,lp[i].y-uv.y,lp[i].z+(z-.5)*.2);
       float dist=length(to);
-      // A light behind the subject reaches only the background, so no rim on the outline
-      float seen=1.-back[i]*texture2D(sub,uv).r;
-      sum+=lc[i]*max(dot(n,to/dist),0.)*seen/(1.+dist*dist*3.);
+      float diff=max(dot(n,to/dist),0.);
+      // From behind: the parts of the form turned towards the light catch it, fading softly round
+      float rear=max((dot(n,normalize(vec3(to.xy,-to.z*.6)))+.6)/1.6,0.);
+      diff=mix(diff,mix(diff,rear,texture2D(sub,uv).r),back[i]);
+      sum+=lc[i]*diff/(1.+dist*dist*3.);
   }
   gl_FragColor=vec4(base*(1.-dark)+base*sum*1.6,1.);
 }`));
@@ -292,11 +294,11 @@ function render(){
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,imgTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depTex);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,f.w,f.h,0,gl.RGBA,gl.UNSIGNED_BYTE,f.data);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,f.tw,f.th,0,gl.RGBA,gl.UNSIGNED_BYTE,f.data);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,illTex);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,f.w,f.h,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,f.extra);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,f.tw,f.th,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,f.extra);
   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,subTex);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,f.w,f.h,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,f.sub);}
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,f.tw,f.th,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,f.sub);}
   gl.uniform1f(U('mean'),f.mean);
   for(const k of ['dark','relief','delight'])gl.uniform1f(U(k),+$('#'+k).value);
   gl.uniform1i(U('count'),lights.length);
@@ -513,21 +515,78 @@ async function depthSmall(c){
   const [dh,dw]=d.dims.slice(-2);
   return {w:dw,h:dh,raw:Float32Array.from(d.data)};
 }
+// Average over a square, fast at any radius
+// A plain loop: Float32Array.from with a callback is far too slow for a million pixels
+const fill=(n,fn,out=new Float32Array(n))=>{for(let i=0;i<n;i++)out[i]=fn(i);return out};
+function box(a,w,h,r){
+  const run=(a,n,lines,step,jump)=>{const out=new Float32Array(a.length),d=1/(2*r+1);
+    for(let l=0;l<lines;l++){const o=l*jump,end=o+(n-1)*step;let sum=a[o]*(r+1);
+      for(let i=1;i<=r;i++)sum+=a[o+Math.min(n-1,i)*step];
+      for(let i=0,p=o;i<n;i++,p+=step){out[p]=sum*d;const add=p+(r+1)*step,sub=p-r*step;sum+=a[add<end?add:end]-a[sub>o?sub:o]}}
+    return out};
+  return run(run(a,w,h,1,w),h,w,w,1);
+}
+function resize(a,w,h,W,H){
+  const out=new Float32Array(W*H);
+  for(let Y=0,i=0;Y<H;Y++){
+    const y=Math.max(0,Math.min(h-1,(Y+.5)*h/H-.5)),y0=y|0,v=y-y0,top=y0*w,low=Math.min(h-1,y0+1)*w;
+    for(let X=0;X<W;X++,i++){
+      const x=Math.max(0,Math.min(w-1,(X+.5)*w/W-.5)),x0=x|0,x1=Math.min(w-1,x0+1),u=x-x0;
+      out[i]=(a[top+x0]*(1-u)+a[top+x1]*u)*(1-v)+(a[low+x0]*(1-u)+a[low+x1]*u)*v}
+  }
+  return out;
+}
+// Pull the rough cut-out onto the real edges in the photo, with a soft border (guided filter)
+function softMask(source,mask,w,h){
+  const W=source.width,H=source.height,x=Object.assign(document.createElement('canvas'),{width:W,height:H}).getContext('2d');
+  x.drawImage(source,0,0);
+  const px=x.getImageData(0,0,W,H).data,I=fill(W*H,i=>(px[i*4]*.3+px[i*4+1]*.59+px[i*4+2]*.11)/255);
+  const P=resize(Float32Array.from(mask,m=>m?0:1),w,h,W,H),r=Math.max(2,Math.round(Math.max(W,H)/100)),mean=a=>box(a,W,H,r);
+  const mI=mean(I),mP=mean(P),mIP=mean(fill(W*H,i=>I[i]*P[i])),mII=mean(fill(W*H,i=>I[i]*I[i]));
+  const A=fill(W*H,i=>(mIP[i]-mI[i]*mP[i])/(mII[i]-mI[i]*mI[i]+.001)),B=fill(W*H,i=>mP[i]-A[i]*mI[i]);
+  const a=mean(A),b=mean(B);
+  return fill(W*H,i=>{const t=Math.max(0,Math.min(1,(a[i]*I[i]+b[i]-.15)/.7));return t*t*(3-2*t)});
+}
+// Carry the subject's slopes a little past its outline, so the soft border has no second edge
+function spread(g,mask,w,h){
+  const out=Float32Array.from(g),done=Uint8Array.from(mask,m=>m?0:1);
+  for(let n=Math.ceil(Math.max(w,h)/50);n>0;n--){
+    const added=[];
+    for(let i=0;i<w*h;i++){if(done[i])continue;const x=i%w;let sum=0,c=0;
+      for(const j of [x?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(j>=0&&j<w*h&&done[j]){sum+=out[j];c++}
+      if(c){out[i]=sum/c;added.push(i)}}
+    for(const i of added)done[i]=1;
+  }
+  return out;
+}
 const finish=f=>{
+  const W=f.source.width,H=f.source.height,w=f.w,h=f.h;
   if(f.mask===undefined){
     const sorted=Float32Array.from(f.raw).sort(),lo=sorted[f.raw.length*.01|0],range=sorted[f.raw.length*.99|0]-lo||1;
     const found=findBackground(Float32Array.from(f.raw,v=>(v-lo)/range));
-    f.mask=found&&keepSubject(found,f.w,f.h);
-    Object.assign(f,lighting(f.source,f.w,f.h,f.mask));
-    f.sub=Uint8Array.from({length:f.w*f.h},(_,i)=>f.mask&&!f.mask[i]?255:0);
+    f.mask=found&&keepSubject(found,w,h);
+    f.alpha=f.mask&&softMask(f.source,f.mask,w,h);
+    Object.assign(f,lighting(f.source,W,H,f.alpha));
+    f.sub=fill(W*H,i=>f.alpha?Math.round(f.alpha[i]*255):255,new Uint8Array(W*H));
   }
   f.flat=$('#flat').checked;
-  const {slopes,depth}=normalMap(f.raw,f.w,f.h,f.mask);
-  f.data=slopes;f.extra=new Uint8Array(depth.length*2);
-  depth.forEach((z,i)=>{f.extra[i*2]=f.ill[i];f.extra[i*2+1]=z});
+  const {slopes,depth}=normalMap(f.raw,w,h,f.mask);
+  const data=new Uint8Array(W*H*4);
+  for(let axis=0;axis<2;axis++){
+    const g=fill(w*h,i=>slopes[i*4+axis]+slopes[i*4+2+axis]/255);
+    let big=resize(g,w,h,W,H);
+    if(f.mask){
+      const inner=resize(spread(g,f.mask,w,h),w,h,W,H),outer=f.flat?null:big;
+      big=fill(W*H,i=>{const bg=outer?outer[i]:128;return bg+(inner[i]-bg)*f.alpha[i]});
+    }
+    for(let i=0;i<W*H;i++){const v=big[i],whole=v|0;data[i*4+axis]=whole;data[i*4+2+axis]=Math.round((v-whole)*255)}
+  }
+  const z=resize(depth,w,h,W,H);
+  f.data=data;f.extra=new Uint8Array(W*H*2);f.tw=W;f.th=H;
+  for(let i=0;i<W*H;i++){f.extra[i*2]=f.ill[i];f.extra[i*2+1]=z[i]}
   return f};
 // Estimate the existing light as a heavily blurred brightness map
-function lighting(source,w,h,mask){
+function lighting(source,w,h,alpha){
   const c=Object.assign(document.createElement('canvas'),{width:w,height:h}),x=c.getContext('2d');
   x.drawImage(source,0,0,w,h);
   const px=x.getImageData(0,0,w,h).data,r=Math.max(2,Math.round(Math.max(w,h)/20));
@@ -539,13 +598,13 @@ function lighting(source,w,h,mask){
       for(let i=0;i<n;i++){out[l*jump+i*step]=sum/(2*r+1);sum+=at(i+r+1)-at(i-r)}}
     a=out};
   const blur=v=>{a=v;for(let i=0;i<2;i++){pass(w,h,1,w);pass(h,w,w,1)}return a};
-  const lum=a,ill=new Uint8Array(w*h);
-  for(const part of mask?[0,1]:[0]){
-    const weight=Float32Array.from(lum,(_,i)=>!mask||mask[i]===part?1:0);
-    const sum=blur(lum.map((v,i)=>v*weight[i])),total=blur(weight);
-    for(let i=0;i<w*h;i++)if(!mask||mask[i]===part)ill[i]=sum[i]/total[i];
+  const lum=a,ill=new Float32Array(w*h);
+  for(const part of alpha?[0,1]:[0]){
+    const weight=fill(w*h,i=>!alpha?1:part?alpha[i]:1-alpha[i]);
+    const sum=blur(fill(w*h,i=>lum[i]*weight[i])),total=blur(weight);
+    for(let i=0;i<w*h;i++)ill[i]+=weight[i]*(total[i]>1e-4?sum[i]/total[i]:lum[i]);
   }
-  return {ill,mean};
+  return {ill:Uint8Array.from(ill),mean};
 }
 const once=(el,ev)=>new Promise((ok,no)=>{el.addEventListener(ev,ok,{once:true});el.addEventListener('error',()=>no(Error('This file could not be read')),{once:true})});
 
