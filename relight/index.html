@@ -84,14 +84,14 @@ const shader=(type,code)=>{const s=gl.createShader(type);gl.shaderSource(s,code)
 const prog=gl.createProgram();
 gl.attachShader(prog,shader(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 uv;void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
 gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`precision mediump float;
-varying vec2 uv;uniform sampler2D img,dep,ill;uniform float delight,mean;uniform vec2 light,px;uniform vec3 color;
+varying vec2 uv;uniform sampler2D img,dep,ill;uniform float delight,mean;uniform vec2 light;uniform vec3 color;
 uniform float power,dark,height,relief,aspect,toon,normals;
-float d(vec2 o){return texture2D(dep,uv+o*px).r;}
 void main(){
-  vec2 g=vec2(d(vec2(3,0))-d(vec2(-3,0)),d(vec2(0,3))-d(vec2(0,-3)));
-  vec3 n=normalize(vec3(-g*relief*4.,1.));
+  vec3 m=texture2D(dep,uv).rgb;
+  vec2 g=(m.rg*255.-128.)/32.;
+  vec3 n=normalize(vec3(-g*relief/3.,1.));
   if(normals>.5){gl_FragColor=vec4(n.x*.5+.5,-n.y*.5+.5,n.z*.5+.5,1.);return;}
-  vec3 to=vec3((light.x-uv.x)*aspect,light.y-uv.y,height+(d(vec2(0))-.5)*.2);
+  vec3 to=vec3((light.x-uv.x)*aspect,light.y-uv.y,height+(m.b-.5)*.2);
   float dist=length(to),lit=max(dot(n,to/dist),0.);
   if(toon>.5)lit=step(.35,lit)*.55+step(.7,lit)*.45;
   float fall=1./(1.+dist*dist*3.);
@@ -122,7 +122,7 @@ function render(){
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,imgTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depTex);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,f.w,f.h,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,f.data);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,f.w,f.h,0,gl.RGB,gl.UNSIGNED_BYTE,f.data);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,illTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,f.w,f.h,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,f.ill);
   gl.uniform1f(U('mean'),f.mean);
@@ -130,13 +130,35 @@ function render(){
   gl.uniform3fv(U('color'),[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255));
   for(const k of ['power','dark','height','relief','delight'])gl.uniform1f(U(k),+$('#'+k).value);
   for(const k of ['toon','normals'])gl.uniform1f(U(k),$('#'+k).checked?1:0);
-  gl.uniform2fv(U('light'),light);gl.uniform2f(U('px'),1/f.w,1/f.h);gl.uniform1f(U('aspect'),cv.width/cv.height);
+  gl.uniform2fv(U('light'),light);gl.uniform1f(U('aspect'),cv.width/cv.height);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
 (function loop(t=0){
   if($('#orbit').checked)light=[.5+Math.cos(t/900)*.4,.4+Math.sin(t/900)*.3];
   if(!busy)render();requestAnimationFrame(loop)})();
 
+// Turn raw depth into a clean normal map (RGB = slope x, slope y, depth)
+function normalMap(raw,w,h){
+  const sorted=Float32Array.from(raw).sort(),lo=sorted[raw.length*.01|0],range=sorted[raw.length*.99|0]-lo||1;
+  const z=Float32Array.from(raw,v=>Math.min(1,Math.max(0,(v-lo)/range)));
+  const at=(a,x,y)=>a[Math.min(h-1,Math.max(0,y))*w+Math.min(w-1,Math.max(0,x))];
+  // Smooth noise but keep real edges
+  const soft=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const c=z[y*w+x];let sum=0,n=0;
+    for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const v=at(z,x+i,y+j),k=Math.max(0,1-Math.abs(v-c)/.04);sum+=v*k;n+=k}
+    soft[y*w+x]=sum/n}
+  const long=Math.max(w,h),wide=Math.max(3,Math.round(long/60)),out=new Uint8Array(w*h*3);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const c=soft[y*w+x],g=[0,0];
+    // Use the gentler side of each pixel so outlines do not become walls
+    for(const s of [1,wide])for(let axis=0;axis<2;axis++){
+      const dx=axis?0:s,dy=axis?s:0,a=c-at(soft,x-dx,y-dy),b=at(soft,x+dx,y+dy)-c;
+      g[axis]+=(Math.abs(a)<Math.abs(b)?a:b)/s*.5}
+    const m=Math.hypot(g[0],g[1])*long*.8,fade=.8*long/(1+(m/3)**4),i=(y*w+x)*3;
+    for(let axis=0;axis<2;axis++)out[i+axis]=Math.round(128+Math.max(-127,Math.min(127,g[axis]*fade*32)));
+    out[i+2]=Math.round(c*255)}
+  return out;
+}
 async function depth(){
   if(!model){
     lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
@@ -144,12 +166,18 @@ async function depth(){
     model=await lib.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',
       {device:gpu?'webgpu':'wasm',dtype:gpu?'fp32':'q8'});
   }
-  const [w,h]=dims(),k=Math.min(1,640/Math.max(w,h));
+  const [w,h]=dims(),k=Math.min(1,1024/Math.max(w,h));
   const c=Object.assign(document.createElement('canvas'),{width:Math.round(w*k),height:Math.round(h*k)});
   c.getContext('2d').drawImage(src,0,0,c.width,c.height);
-  const {depth:d}=await model(lib.RawImage.fromCanvas(c));
-  return {w:d.width,h:d.height,data:new Uint8Array(d.data),...lighting(c,d.width,d.height)};
+  // A larger model input gives finer shape; video stays smaller to save time
+  const side=isVideo?518:770;
+  const ip=model.processor?.image_processor;
+  if(ip)ip.size={width:side,height:side};
+  const {predicted_depth:d}=await model(lib.RawImage.fromCanvas(c));
+  const [dh,dw]=d.dims.slice(-2);
+  return {w:dw,h:dh,raw:Float32Array.from(d.data),...lighting(c,dw,dh)};
 }
+const finish=f=>{f.data=normalMap(f.raw,f.w,f.h);return f};
 // Estimate the existing light as a heavily blurred brightness map
 function lighting(source,w,h){
   const c=Object.assign(document.createElement('canvas'),{width:w,height:h}),x=c.getContext('2d');
@@ -184,13 +212,13 @@ $('#file').onchange=async e=>{
         const seeked=once(src,'seeked');src.currentTime=i/FPS+.001;await seeked;
         const f=await depth(),prev=frames[i-1];
         // Blend with the previous frame to reduce flicker
-        if(prev)f.data.forEach((v,j)=>f.data[j]=v*.65+prev.data[j]*.35);
-        frames.push(f);$('#msg').textContent=`Reading depth: ${i+1} of ${n}`;
+        if(prev&&prev.raw.length===f.raw.length)f.raw.forEach((v,j)=>f.raw[j]=v*.65+prev.raw[j]*.35);
+        frames.push(finish(f));$('#msg').textContent=`Reading depth: ${i+1} of ${n}`;
       }
       src.currentTime=0;src.loop=true;await src.play();
     }else{
       src=new Image();const ready=once(src,'load');src.src=url;await ready;
-      frames=[await depth()];
+      frames=[finish(await depth())];
     }
     $('#orbit').checked=!matchMedia('(prefers-reduced-motion:reduce)').matches;
     size(false);cv.hidden=$('#controls').hidden=false;$('#msg').textContent='';
