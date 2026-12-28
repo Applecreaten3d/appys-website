@@ -111,12 +111,16 @@ button,.pick{touch-action:manipulation;-webkit-tap-highlight-color:transparent;m
   .stage canvas{max-height:82dvh}
 }
 @media(min-width:1600px){body{font-size:18px}}
+.app-only{display:none!important}.in-app .app-only{display:inline-block!important}.in-app .web-only{display:none!important}
+#offerbox{color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(92vw,460px);margin:auto}#offerbox::backdrop{background:#000a}#offerbox [hidden],#getapp[hidden]{display:none!important}
+#getapp{display:flex;gap:12px;justify-content:center;align-items:center;padding:10px}
 </style>
 </head>
 <body>
 <canvas id="ambient" width="32" height="32" aria-hidden="true"></canvas>
 <canvas id="bglight" aria-hidden="true"></canvas>
-<header><button type="button" class="brand" id="home">Appy’s Relight</button><a href="https://appys.co/">← appys.co home</a></header>
+<div id="getapp" hidden><span>Get the <b>Appy’s Relight</b> app</span><a href="https://play.google.com/store/apps/details?id=co.appys.relight">Install from Google Play</a></div>
+<header><button type="button" class="brand" id="home">Appy’s Relight</button><a class="web-only" href="https://appys.co/">← appys.co home</a></header>
 <div id="scene" tabindex="0" aria-label="Move the light. Arrow keys move the light."><h1>Move the light.</h1></div>
 <div id="lamps" role="group" aria-label="Light colour">
 <button type="button" style="--c:#ffd2a1" data-c="#ffd2a1" aria-label="Warm" aria-pressed="true"></button>
@@ -147,11 +151,20 @@ button,.pick{touch-action:manipulation;-webkit-tap-highlight-color:transparent;m
 <div id="unlock" class="row" hidden>
   <p id="compat" role="status" style="width:100%"></p>
   <p style="width:100%">Unlock full resolution and up to 16 lights. Pay once, keep it.</p>
-  <a href="https://gumroad.com/l/jjjas" target="_blank">Relight: $2</a>
-  <a href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
-  <input id="key" type="text" placeholder="Licence key" aria-label="Licence key">
-  <button id="activate">Unlock</button>
+  <a class="web-only" href="https://gumroad.com/l/jjjas" target="_blank">Relight: $2</a>
+  <a class="web-only" href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
+  <input class="web-only" id="key" type="text" placeholder="Licence key" aria-label="Licence key">
+  <button class="web-only" id="activate">Unlock</button>
+  <button class="app-only" id="buy">Buy full version on Google Play</button>
+  <button class="app-only" id="restore">Restore purchase</button>
+  <button class="app-only" id="privacy">Ad privacy choices</button>
 </div>
+<dialog id="offerbox"><h2>Get your full-resolution picture</h2>
+  <p>With the full version you get:</p><ul><li>Full-resolution downloads every time</li><li>Up to 16 lights</li><li>No ads</li><li>One-time payment, no subscription</li></ul>
+  <div class="row"><a class="web-only" href="https://gumroad.com/l/jjjas" target="_blank">Relight: $2</a><a class="web-only" href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
+  <button class="web-only" id="havekey">I have a key</button><button class="app-only" id="buy2">Buy full version on Google Play</button></div>
+  <p class="adpart">Or watch one short ad and get this picture in full resolution, free.</p>
+  <div class="row"><button class="adpart" id="watchad">Watch one ad</button><button id="nothanks">Not now</button></div></dialog>
 <section id="library" hidden>
   <h2>Your library</h2>
   <p>Saved in this browser only. Clearing site data removes it.</p>
@@ -167,7 +180,7 @@ if(!gl){
   throw Error('WebGL is unavailable');
 }
 let src,frame,made={},lights=[{x:.25,y:.25,color:'#ffb45a',power:1.4,height:.3}],sel=0,busy=false,model,lib,name='relit',paid=false;
-try{paid=localStorage.getItem('appysAll')==='yes'||localStorage.getItem('relightLicence')==='yes'}catch{}
+if(!window.Android)try{paid=localStorage.getItem('appysAll')==='yes'||localStorage.getItem('relightLicence')==='yes'}catch{}
 $('#showkey').hidden=paid;
 
 const shader=(type,code)=>{const s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);return s};
@@ -501,12 +514,10 @@ $('#save').onclick=()=>{
   if(busy)return;
   size(paid);render();
   cv.toBlob(b=>{
-    const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'-relit.png';a.click();
-    keep(b,a.download);
-    setTimeout(()=>URL.revokeObjectURL(a.href),1000);size(false)});
+    const file=name+'-relit.png';saveFile(b,file);keep(b,file);size(false)});
   if(!paid)$('#unlock').hidden=false;
 };
-$('#showkey').onclick=()=>$('#unlock').hidden=false;
+$('#showkey').onclick=()=>{if(!busy)$('#offerbox').showModal()};
 $('#activate').onclick=async()=>{
   try{
     const key=$('#key').value.trim();
@@ -547,7 +558,7 @@ async function showLibrary(){
     const img=Object.assign(new Image(),{src:url,alt:file});
     const title=Object.assign(document.createElement('p'),{textContent:file});
     const row=document.createElement('div');
-    const get=Object.assign(document.createElement('button'),{textContent:'Download',onclick:()=>Object.assign(document.createElement('a'),{href:url,download:file}).click()});
+    const get=Object.assign(document.createElement('button'),{textContent:'Download',onclick:()=>saveFile(blob,file)});
     const del=Object.assign(document.createElement('button'),{textContent:'Delete',onclick:async()=>{await db('readwrite',s=>s.delete(id));showLibrary()}});
     row.append(get,del);card.append(img,title,row);card.style.animationDelay=Math.min($('#shots').childElementCount,8)*.04+'s';return card;
   }));
@@ -704,6 +715,64 @@ addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('
 addEventListener('dragleave',()=>document.body.classList.remove('drag'));
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');
   const file=e.dataTransfer.files[0];if(file)$('#file').onchange({target:{files:[file],value:''}})});
+
+// Website and Android app share this page. Inside the app the bridge "Android" exists.
+const APP=!!window.Android;
+const PLAY_LIVE=false; // set to true once the app is public on Google Play
+const AD_UNIT=''; // website rewarded ad unit from Ad Manager, e.g. '/1234567/relight_rewarded'
+const adUnit=new URLSearchParams(location.search).has('adtest')?'/22639388115/rewarded_web_example':AD_UNIT;
+function saveFile(blob,file){
+  if(APP){const r=new FileReader();r.onload=()=>Android.savePng(r.result.split(',')[1],file);r.readAsDataURL(blob);return}
+  const url=URL.createObjectURL(blob);Object.assign(document.createElement('a'),{href:url,download:file}).click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+const canAd=APP||!!adUnit;
+document.querySelectorAll('.adpart').forEach(e=>e.hidden=!canAd);
+$('#nothanks').onclick=()=>$('#offerbox').close();
+$('#havekey').onclick=()=>{$('#offerbox').close();$('#unlock').hidden=false;$('#key').focus()};
+const say=t=>$('#msg').textContent=t;
+let adBusy=false;
+function webAd(blob,file){
+  if(adBusy)return;adBusy=true;say('Loading the ad…');
+  let slot,ready=false,granted=false,timer;const handlers=[];
+  const end=t=>{clearTimeout(timer);handlers.forEach(([n,h])=>googletag.pubads().removeEventListener(n,h));if(slot)googletag.destroySlots([slot]);slot=null;adBusy=false;say(t)};
+  const fail=()=>end('No ad is available right now. Please try again later.');
+  window.googletag=window.googletag||{cmd:[]};
+  if(!$('#gpt')){const g=document.createElement('script');g.id='gpt';g.async=true;g.src='https://securepubads.g.doubleclick.net/tag/js/gpt.js';g.onerror=()=>{g.remove();adBusy=false;say('The ad could not load.')};document.head.append(g)}
+  timer=setTimeout(()=>{adBusy=false;say('The ad could not load.')},10000);
+  googletag.cmd.push(()=>{
+    if(!adBusy)return;
+    slot=googletag.defineOutOfPageSlot(adUnit,googletag.enums.OutOfPageFormat.REWARDED);
+    if(!slot)return fail();
+    const on=(n,fn)=>{const h=e=>{if(e.slot===slot)fn(e)};googletag.pubads().addEventListener(n,h);handlers.push([n,h])};
+    slot.addService(googletag.pubads());
+    on('rewardedSlotReady',e=>{ready=true;clearTimeout(timer);say('');e.makeRewardedVisible()});
+    on('rewardedSlotGranted',()=>granted=true);
+    on('rewardedSlotClosed',()=>{if(granted){saveFile(blob,file);keep(blob,file);end('Thank you! Your picture is downloading.')}else end('The ad was closed early, so nothing was downloaded.')});
+    on('slotRenderEnded',e=>{if(e.isEmpty&&!ready)fail()});
+    googletag.enableServices();googletag.display(slot);
+  });
+}
+$('#watchad').onclick=()=>{
+  $('#offerbox').close();if(busy)return;
+  size(true);render();
+  cv.toBlob(b=>{
+    size(false);const file=name+'-relit.png';
+    if(!APP)return webAd(b,file);
+    const r=new FileReader();r.onload=()=>Android.fullByAd(r.result.split(',')[1],file);r.readAsDataURL(b);
+  });
+};
+if(APP){
+  document.documentElement.classList.add('in-app');
+  window.setPro=v=>{paid=v;$('#showkey').hidden=v;if(v)$('#unlock').hidden=true;$('#save').textContent=v?'Download full resolution':'Free PNG (1080 px)'};
+  window.billingMessage=say;
+  $('#buy').onclick=()=>Android.buy();
+  $('#buy2').onclick=()=>{$('#offerbox').close();Android.buy()};
+  $('#restore').onclick=()=>Android.restore();
+  $('#privacy').onclick=()=>Android.privacy();
+  $('#library p').textContent='Saved only on this device.';
+  document.querySelector('[data-q="fast"]').click(); // lighter model suits phones
+  setPro(false);Android.ready();
+}else if(PLAY_LIVE&&/Android/i.test(navigator.userAgent))$('#getapp').hidden=false;
 </script>
 </body>
 </html>
