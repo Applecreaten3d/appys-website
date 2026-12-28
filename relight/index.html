@@ -1,1 +1,270 @@
-d
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Appy’s Relight</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e1117;--card:#171c26;--line:#2a3242;--text:#e9edf5;--mute:#8d98ad;--warm:#ffb454}
+*{box-sizing:border-box;margin:0}
+body{font:300 16px/1.6 Outfit,system-ui,sans-serif;background:var(--bg);color:var(--text);text-align:center;padding:0 16px 48px;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(500px circle at var(--mx,50%) var(--my,20%),#ffb45422,transparent 70%)}
+body>*{position:relative}
+header{display:flex;justify-content:space-between;padding:20px 4px;font-weight:500}
+a{color:var(--warm);text-decoration:none}
+h1{font-size:clamp(3rem,10vw,6.5rem);font-weight:800;line-height:1.05;letter-spacing:-.04em;margin-top:24px;background:radial-gradient(circle at var(--sweep) 40%,#fff3df,var(--warm) 12%,#495369 40%) fixed;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rise 1s cubic-bezier(.2,1,.3,1),sweep 6s ease-in-out infinite alternate}
+@property --sweep{syntax:'<percentage>';inherits:false;initial-value:30%}
+@keyframes sweep{from{--sweep:20%}to{--sweep:80%}}
+@keyframes rise{from{opacity:0;transform:translateY(40px)}}
+p{color:var(--mute);animation:rise 1s .1s backwards}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;margin:18px 0;animation:rise .8s .2s backwards}
+[hidden]{display:none!important}
+button,.pick,input[type=text]{font:500 1rem Outfit,system-ui,sans-serif;border:1px solid var(--line);border-radius:99px;padding:12px 24px;background:var(--card);color:var(--text)}
+button,.pick{cursor:pointer;transition:transform .2s,box-shadow .2s}
+button:hover,.pick:hover{transform:translateY(-3px);box-shadow:0 8px 28px #ffb45440}
+.pick,#save,#activate{background:var(--warm);border-color:var(--warm);color:#1a1205}
+.pick{padding:18px 36px;animation:glow 3s ease-in-out infinite}
+.pick:focus-within{outline:2px solid #fff}
+@keyframes glow{50%{box-shadow:0 0 48px #ffb45466}}
+button:disabled{opacity:.5}
+canvas{max-width:100%;max-height:65vh;border-radius:20px;touch-action:none;cursor:crosshair;box-shadow:0 30px 80px #000a;animation:on 1.2s ease}
+@keyframes on{from{filter:brightness(0);transform:scale(.96)}}
+#controls .row label{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+input{accent-color:var(--warm)}
+#file{position:absolute;opacity:0;width:1px}
+#msg:not(:empty){color:var(--warm);animation:blink 1.4s ease-in-out infinite}
+@keyframes blink{50%{opacity:.5}}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><strong>Appy’s Relight</strong><a href="https://appys.co/">← appys.co home</a></header>
+<h1>Move the light.</h1>
+<p>Relight a picture or a clip of up to 15 seconds, on your own device.</p>
+<div class="row"><label class="pick">Choose image or video<input id="file" type="file" accept="image/*,video/*"></label></div>
+<p id="msg" role="status"></p>
+<canvas hidden></canvas>
+<div id="controls" hidden>
+  <p>Drag on the picture to move the light.</p>
+  <div class="row">
+    <label>Remove old light <input id="delight" type="range" min="0" max="1" step=".05" value=".6"></label>
+    <label>Colour <input id="color" type="color" value="#ffb45a"></label>
+    <label>Power <input id="power" type="range" min="0" max="3" step=".05" value="1.4"></label>
+    <label>Darkness <input id="dark" type="range" min="0" max="1" step=".05" value=".45"></label>
+    <label>Light distance <input id="height" type="range" min=".05" max="1" step=".01" value=".3"></label>
+    <label>Depth <input id="relief" type="range" min="0" max="8" step=".1" value="3"></label>
+    <label><input id="orbit" type="checkbox"> Moving light</label>
+    <label><input id="toon" type="checkbox"> Cel shading</label>
+    <label><input id="normals" type="checkbox"> Show normal map</label>
+  </div>
+  <div class="row"><button id="save">Download</button><button id="showkey">Full resolution</button></div>
+</div>
+<div id="unlock" class="row" hidden>
+  <p id="compat" role="status" style="width:100%"></p>
+  <p style="width:100%">Unlock full resolution. Pay once, keep it.</p>
+  <a href="https://gumroad.com/l/jjjas" target="_blank">Relight: $2</a>
+  <a href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
+  <input id="key" type="text" placeholder="Licence key" aria-label="Licence key">
+  <button id="activate">Unlock</button>
+</div>
+<script type="module">
+const $=s=>document.querySelector(s),cv=$('canvas'),FPS=12;
+const gl=cv.getContext('webgl',{preserveDrawingBuffer:true});
+if(!gl){
+  document.querySelector('#msg').textContent='This browser or device cannot run Relight. Please do not buy a licence for it.';
+  document.querySelector('.pick').hidden=true;
+  throw Error('WebGL is unavailable');
+}
+let src,frames=[],light=[.25,.25],busy=false,model,lib,isVideo=false,exporting=false,name='relit',paid=false;
+try{paid=localStorage.getItem('appysAll')==='yes'||localStorage.getItem('relightLicence')==='yes'}catch{}
+$('#showkey').hidden=paid;
+
+const shader=(type,code)=>{const s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);return s};
+const prog=gl.createProgram();
+gl.attachShader(prog,shader(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 uv;void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
+gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`precision mediump float;
+varying vec2 uv;uniform sampler2D img,dep,ill;uniform float delight,mean;uniform vec2 light,px;uniform vec3 color;
+uniform float power,dark,height,relief,aspect,toon,normals;
+float d(vec2 o){return texture2D(dep,uv+o*px).r;}
+void main(){
+  vec2 g=vec2(d(vec2(3,0))-d(vec2(-3,0)),d(vec2(0,3))-d(vec2(0,-3)));
+  vec3 n=normalize(vec3(-g*relief*4.,1.));
+  if(normals>.5){gl_FragColor=vec4(n.x*.5+.5,-n.y*.5+.5,n.z*.5+.5,1.);return;}
+  vec3 to=vec3((light.x-uv.x)*aspect,light.y-uv.y,height+(d(vec2(0))-.5)*.2);
+  float dist=length(to),lit=max(dot(n,to/dist),0.);
+  if(toon>.5)lit=step(.35,lit)*.55+step(.7,lit)*.45;
+  float fall=1./(1.+dist*dist*3.);
+  vec3 base=texture2D(img,uv).rgb;
+  // Brighten areas that were in shadow and tone down lit ones
+  base=clamp(base*pow(clamp(mean/max(texture2D(ill,uv).r,.04),.35,3.5),delight),0.,1.);
+  gl_FragColor=vec4(base*(1.-dark)+base*color*lit*fall*power*1.6,1.);
+}`));
+gl.linkProgram(prog);gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+const U=n=>gl.getUniformLocation(prog,n);
+const tex=unit=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+  for(const [k,v] of [['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE'],['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR']])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[v]);return t};
+const imgTex=tex(0),depTex=tex(1),illTex=tex(2);
+gl.uniform1i(U('ill'),2);
+gl.uniform1i(U('img'),0);gl.uniform1i(U('dep'),1);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+
+const dims=()=>[src.videoWidth||src.width,src.videoHeight||src.height];
+function size(full){
+  const [w,h]=dims(),cap=full?Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE)):isVideo?720:1080,k=Math.min(1,cap/Math.max(w,h));
+  cv.width=Math.round(w*k/2)*2;cv.height=Math.round(h*k/2)*2;gl.viewport(0,0,cv.width,cv.height);
+}
+function render(){
+  if(!frames.length)return;
+  const f=frames[Math.min(frames.length-1,Math.round((src.currentTime||0)*FPS))];
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,imgTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,f.w,f.h,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,f.data);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,illTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,f.w,f.h,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,f.ill);
+  gl.uniform1f(U('mean'),f.mean);
+  const c=$('#color').value;
+  gl.uniform3fv(U('color'),[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255));
+  for(const k of ['power','dark','height','relief','delight'])gl.uniform1f(U(k),+$('#'+k).value);
+  for(const k of ['toon','normals'])gl.uniform1f(U(k),$('#'+k).checked?1:0);
+  gl.uniform2fv(U('light'),light);gl.uniform2f(U('px'),1/f.w,1/f.h);gl.uniform1f(U('aspect'),cv.width/cv.height);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+(function loop(t=0){
+  if($('#orbit').checked)light=[.5+Math.cos(t/900)*.4,.4+Math.sin(t/900)*.3];
+  if(!busy)render();requestAnimationFrame(loop)})();
+
+async function depth(){
+  if(!model){
+    lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+    const gpu=await navigator.gpu?.requestAdapter().catch(()=>null);
+    model=await lib.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',
+      {device:gpu?'webgpu':'wasm',dtype:gpu?'fp32':'q8'});
+  }
+  const [w,h]=dims(),k=Math.min(1,640/Math.max(w,h));
+  const c=Object.assign(document.createElement('canvas'),{width:Math.round(w*k),height:Math.round(h*k)});
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  const {depth:d}=await model(lib.RawImage.fromCanvas(c));
+  return {w:d.width,h:d.height,data:new Uint8Array(d.data),...lighting(c,d.width,d.height)};
+}
+// Estimate the existing light as a heavily blurred brightness map
+function lighting(source,w,h){
+  const c=Object.assign(document.createElement('canvas'),{width:w,height:h}),x=c.getContext('2d');
+  x.drawImage(source,0,0,w,h);
+  const px=x.getImageData(0,0,w,h).data,r=Math.max(2,Math.round(Math.max(w,h)/20));
+  let a=Float32Array.from({length:w*h},(_,i)=>px[i*4]*.3+px[i*4+1]*.59+px[i*4+2]*.11);
+  const mean=a.reduce((n,v)=>n+v,0)/a.length/255;
+  const pass=(n,lines,step,jump)=>{const out=new Float32Array(a.length);
+    for(let l=0;l<lines;l++){const at=i=>a[l*jump+Math.min(n-1,Math.max(0,i))*step];let sum=0;
+      for(let i=-r;i<=r;i++)sum+=at(i);
+      for(let i=0;i<n;i++){out[l*jump+i*step]=sum/(2*r+1);sum+=at(i+r+1)-at(i-r)}}
+    a=out};
+  for(let i=0;i<2;i++){pass(w,h,1,w);pass(h,w,w,1)}
+  return {ill:new Uint8Array(a),mean};
+}
+const once=(el,ev)=>new Promise((ok,no)=>{el.addEventListener(ev,ok,{once:true});el.addEventListener('error',()=>no(Error('This file could not be read')),{once:true})});
+
+$('#file').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file||busy||exporting)return;
+  busy=true;frames=[];cv.hidden=$('#controls').hidden=true;src?.pause?.();
+  $('#msg').textContent='Getting the depth model ready…';
+  try{
+    isVideo=file.type.startsWith('video/');name=file.name.replace(/\.\w+$/,'');
+    const url=URL.createObjectURL(file);
+    if(isVideo){
+      src=Object.assign(document.createElement('video'),{muted:true,playsInline:true,preload:'auto'});
+      const ready=once(src,'loadeddata');src.src=url;await ready;
+      if(!(src.duration<=15.5))throw Error('Please use a clip of 15 seconds or less.');
+      const n=Math.ceil(src.duration*FPS);
+      for(let i=0;i<n;i++){
+        const seeked=once(src,'seeked');src.currentTime=i/FPS+.001;await seeked;
+        const f=await depth(),prev=frames[i-1];
+        // Blend with the previous frame to reduce flicker
+        if(prev)f.data.forEach((v,j)=>f.data[j]=v*.65+prev.data[j]*.35);
+        frames.push(f);$('#msg').textContent=`Reading depth: ${i+1} of ${n}`;
+      }
+      src.currentTime=0;src.loop=true;await src.play();
+    }else{
+      src=new Image();const ready=once(src,'load');src.src=url;await ready;
+      frames=[await depth()];
+    }
+    $('#orbit').checked=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+    size(false);cv.hidden=$('#controls').hidden=false;$('#msg').textContent='';
+    $('#save').textContent=paid?'Download full resolution':isVideo?'Free video (720 px)':'Free PNG (1080 px)';
+  }catch(err){console.error(err);frames=[];$('#msg').textContent='That did not work: '+err.message}
+  busy=false;
+};
+
+const move=e=>{const r=cv.getBoundingClientRect();light=[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+cv.onpointerdown=e=>{$('#orbit').checked=false;cv.setPointerCapture(e.pointerId);move(e)};
+cv.onpointermove=e=>{if(e.buttons)move(e)};
+
+function download(blob,ext){
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'-relit.'+ext;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('#save').onclick=async()=>{
+  if(exporting||busy)return;
+  size(paid);render();
+  if(!isVideo){cv.toBlob(b=>{download(b,'png');size(false)});if(!paid)$('#unlock').hidden=false;return}
+  exporting=true;$('#save').disabled=true;$('#msg').textContent='Recording. Keep this tab open.';
+  try{
+    src.pause();src.loop=false;
+    if(src.currentTime){const s=once(src,'seeked');src.currentTime=0;await s}
+    src.muted=false;
+    const stream=cv.captureStream(30);
+    src.captureStream?.().getAudioTracks().forEach(t=>stream.addTrack(t));
+    const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:12e6}),parts=[];
+    rec.ondataavailable=e=>parts.push(e.data);
+    const stopped=new Promise(ok=>rec.onstop=ok),ended=once(src,'ended');
+    rec.start();await src.play();await ended;rec.stop();await stopped;
+    download(new Blob(parts,{type}),type.split('/')[1]);$('#msg').textContent='Saved.';
+    if(!paid)$('#unlock').hidden=false;
+  }catch(err){console.error(err);$('#msg').textContent='Export failed: '+err.message}
+  src.muted=true;src.loop=true;src.play();size(false);exporting=false;$('#save').disabled=false;
+};
+$('#showkey').onclick=()=>$('#unlock').hidden=false;
+$('#activate').onclick=async()=>{
+  try{
+    const key=$('#key').value.trim();
+    const check=async id=>{
+      const d=await (await fetch('https://api.gumroad.com/v2/licenses/verify',{method:'POST',body:new URLSearchParams({product_id:id,license_key:key})})).json();
+      const p=d.purchase;
+      return d.success&&!p.refunded&&!p.chargebacked&&!p.disputed?d:null;
+    };
+    let d=await check('If8Uz2Q37m5Lajmn0S--Yg=='),store='relightLicence';
+    if(!d){d=await check('j-xbN04faXUtCQPS6MCvYA==');store='appysAll'}
+    if(!d||d.uses>5)throw Error('That key was not accepted.');
+    paid=true;try{localStorage.setItem(store,'yes')}catch{}
+    $('#unlock').hidden=$('#showkey').hidden=true;$('#save').textContent='Download full resolution';
+    $('#msg').textContent='Unlocked.';
+  }catch(e){$('#msg').textContent=e.message}
+};
+
+// Page glow follows the pointer
+addEventListener('pointermove',e=>{document.body.style.setProperty('--mx',e.clientX+'px');document.body.style.setProperty('--my',e.clientY+'px')});
+
+// Same tab icon as the main site
+fetch('/portfolio/').then(async r=>{
+  const page=new DOMParser().parseFromString(await r.text(),'text/html'),icon=page.querySelector('link[rel~="icon"]');
+  if(!icon)return;
+  const base=new URL(page.querySelector('base')?.getAttribute('href')||'',r.url);
+  document.head.append(Object.assign(document.createElement('link'),{rel:'icon',href:new URL(icon.getAttribute('href'),base).href}));
+}).catch(e=>console.warn(e));
+
+// Tell visitors what this device can do before they buy
+(async()=>{
+  const gpu=await navigator.gpu?.requestAdapter().catch(()=>null);
+  const video=window.MediaRecorder&&cv.captureStream;
+  $('#compat').textContent=[gpu?'✓ Graphics acceleration available':'! No graphics acceleration: it may be slow',
+     video?'✓ Video export features found':'✗ Video export is not supported here',
+     'Largest size: '+Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE))+' px'].join(' · ');
+})();
+</script>
+</body>
+</html>
