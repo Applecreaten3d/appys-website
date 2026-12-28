@@ -4,47 +4,125 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cut it out · Appy’s background remover</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+:root{--paper:#0e2829;--card:#153536;--ink:#f3eee4;--mute:#9fbab5;--line:#2a4f4f;--accent:#ffb08a;--sage:#8fd3b6}
 *{box-sizing:border-box;margin:0}
-body{font:16px/1.5 system-ui,sans-serif;background:#120d35;color:#fff;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;overflow-x:hidden}
-i.orb{position:fixed;width:55vmax;aspect-ratio:1;border-radius:50%;z-index:-1;opacity:.55;background:radial-gradient(#ff5fa2,transparent 68%);top:-20vmax;left:-15vmax;animation:drift 11s ease-in-out infinite alternate}
-i.orb+i.orb{background:radial-gradient(#2fd6c3,transparent 68%);top:auto;left:auto;bottom:-20vmax;right:-15vmax;animation-delay:-6s}
-@keyframes drift{to{transform:translate(18vmax,10vmax) scale(1.25)}}
-h1{font-size:clamp(3rem,10vw,6rem);line-height:1;animation:rise .8s cubic-bezier(.2,1.6,.4,1)}
-@keyframes rise{from{opacity:0;transform:translateY(40px) scale(.9)}}
-#drop{width:min(90vw,560px);padding:60px 20px;border:3px dashed #ffd43b;border-radius:32px;cursor:pointer;transition:transform .3s;animation:breathe 3s ease-in-out infinite}
-#drop:hover,#drop.over,#drop:focus-within{transform:scale(1.04);background:#ffffff14}
-@keyframes breathe{50%{box-shadow:0 0 60px #ffd43b55}}
+[hidden]{display:none!important}
+html{background:var(--paper)}
+body{font:16px/1.6 Manrope,system-ui,sans-serif;color:var(--ink);min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:22px;padding:88px 16px 48px;text-align:center;overflow-x:hidden}
+header{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:20px 28px;font-size:.9rem}
+header a{color:var(--mute);text-decoration:none}
+header a:hover{color:var(--accent)}
+/* the title, waiting to be cut */
+h1{position:relative;font:700 clamp(3rem,10vw,6.5rem)/1.15 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.045em;padding:0 .12em;white-space:nowrap;touch-action:none;user-select:none;cursor:crosshair;transition:font-size .6s}
+h1 span{display:block}
+h1 .half{position:absolute;inset:0;padding:0 .12em;visibility:hidden;transition:transform .7s cubic-bezier(.2,1.5,.4,1)}
+h1.cut>span:first-child{visibility:hidden}
+h1.cut .half{visibility:visible}
+h1.cut .half:last-child{color:var(--accent)}
+#trail{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5}
+.sub{color:var(--mute);margin-top:-8px}
+.hint{font-size:.8rem;color:var(--mute);opacity:.8;margin-top:-16px}
+button,.offer{font:600 .95rem Manrope,system-ui,sans-serif;border:1px solid var(--ink);border-radius:99px;padding:10px 22px;background:var(--ink);color:var(--card);cursor:pointer;text-decoration:none;transition:background .25s,border-color .25s,transform .25s}
+button:hover,.offer:hover{background:var(--accent);border-color:var(--accent);transform:translateY(-1px)}
+button:disabled{opacity:.5;cursor:wait}
+#full,#back,#erase{background:transparent;color:var(--ink);border-color:var(--line)}
+#full:hover,#back:hover,#erase:hover{background:var(--card);border-color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-items:center}
+input{accent-color:var(--accent)}
+/* quality */
+#quality{position:relative;border:1px solid var(--line);padding:4px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;width:min(100%,560px);background:var(--card);border-radius:16px}
+#quality legend{position:absolute;opacity:0;pointer-events:none}
+#quality label{cursor:pointer;padding:8px;border-radius:12px;border:1px solid transparent;transition:background .3s,color .3s}
+#quality label:hover{background:var(--paper)}
+#quality input{position:absolute;opacity:0}
+#quality b,#quality small{display:block;font-weight:500}
+#quality b{font-size:.92rem}
+#quality small{font-size:.74rem;font-weight:400;opacity:.7}
+#quality label:has(:checked){background:var(--ink);color:var(--card)}
+#quality label:has(:focus-visible){border-color:var(--accent)}
+#quality:disabled label{cursor:wait;opacity:.5}
+#quality:disabled label:has(:checked){opacity:1}
+/* drop zone */
+#drop{position:relative;width:min(100%,560px);padding:52px 20px;border-radius:20px;cursor:pointer;background:var(--card);display:grid;justify-items:center;gap:4px;transition:box-shadow .35s,transform .35s,padding .5s}
+#drop:hover,#drop.over,#drop:focus-within{transform:translateY(-3px);box-shadow:0 18px 50px #0005}
+#drop small{color:var(--mute)}
 #file{position:absolute;opacity:0;width:1px}
-#view{position:relative;max-width:100%;border-radius:20px;overflow:hidden;animation:rise .6s}
+.ants{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.ants rect{width:100%;height:100%;rx:20px;fill:none;stroke:#4d7674;stroke-width:1.5;stroke-dasharray:7 7;transition:stroke .3s}
+#drop:hover .ants rect,#drop.over .ants rect,#drop:focus-within .ants rect{stroke:var(--accent);animation:march .8s linear infinite}
+@keyframes march{to{stroke-dashoffset:-14}}
+body.loaded h1{font-size:2.8rem}
+body.loaded .sub,body.loaded .hint,body.loaded #drop small{display:none}
+body.loaded #drop{padding:12px 18px}
+/* progress */
+#steps{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;font-size:.8rem;color:var(--mute)}
+#steps span{padding-bottom:4px;border-bottom:2px solid var(--line);transition:.3s}
+body[data-step="1"] #steps span:nth-child(1),body[data-step="2"] #steps span:nth-child(2){color:var(--accent);border-color:var(--accent)}
+body[data-step="2"] #steps span:nth-child(1),body[data-step="3"] #steps span{color:var(--sage);border-color:var(--sage)}
+#bar{width:min(80vw,320px);height:3px;border-radius:9px;background:var(--line);overflow:hidden}
+#bar i{display:block;height:100%;width:40%;background:var(--accent);animation:slide 1.1s ease-in-out infinite alternate}
+#bar.known i{animation:none;transition:width .3s}
+@keyframes slide{to{transform:translateX(150%)}}
+/* picture */
+#stage{max-width:100%;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 24px 60px #0006;animation:rise .6s}
+#stage:has(#view[hidden]){display:none}
+@keyframes rise{from{opacity:0;transform:translateY(20px)}}
+#view{position:relative;max-width:100%;border-radius:12px;overflow:hidden}
 #view canvas{display:block;max-width:100%;max-height:60vh}
-#cut{background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/24px 24px}
+#cut{background:repeating-conic-gradient(#e6e1da 0 25%,#fff 0 50%) 0 0/24px 24px}
 #cut.paint{touch-action:none;cursor:crosshair}
 #before{pointer-events:none;position:absolute;inset:0;width:100%;height:100%;clip-path:inset(0 calc(100% - var(--x,0%)) 0 0)}
-#view.busy:after{content:"";position:absolute;inset:0;border-bottom:5px solid #ffd43b;background:linear-gradient(transparent 60%,#ffd43b66);animation:scan 1.6s ease-in-out infinite alternate}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#view.wiping:after{content:"";position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:var(--card);box-shadow:0 0 18px 4px #ffb08a99}
+#view.busy canvas#before{clip-path:none;animation:think 1.6s ease-in-out infinite alternate}
+@keyframes think{to{filter:saturate(.35) brightness(1.08)}}
+#view.busy:after{content:"";position:absolute;inset:0;border-bottom:2px solid var(--card);background:linear-gradient(transparent 70%,#ffb08a55);animation:scan 1.8s ease-in-out infinite alternate}
 @keyframes scan{from{transform:translateY(-100%)}to{transform:none}}
-.offer{background:#ff5fa2;color:#120d35;font-weight:800;text-decoration:none;padding:10px 22px;border-radius:99px;animation:pulse 2s ease-in-out infinite}
-@keyframes pulse{50%{transform:scale(1.05)}}
-header{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:16px 24px}
-header a{color:#ffd43b;font-weight:700;text-decoration:none}
-header a:hover{text-decoration:underline}
-body{padding-top:80px}
-[hidden]{display:none!important}
-.row{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-items:center}
-button,select{font:inherit;font-weight:700;border:0;border-radius:99px;padding:10px 20px}
-button{background:#ffd43b;color:#120d35;cursor:pointer}
-@media(prefers-reduced-motion:reduce){*,*:after{animation:none!important;transition:none!important}}
+/* tools */
+#tools,#brushbar,#unlock{width:min(100%,760px);padding:16px 20px;border:1px solid var(--line);border-radius:18px;background:var(--card);animation:rise .4s}
+#tools label,#brushbar{font-size:.9rem;color:var(--mute)}
+#key{font:inherit;padding:9px 16px;border:1px solid var(--line);border-radius:99px;background:var(--paper)}
+header #home{color:var(--ink);font-weight:600}
+header #home:hover{color:var(--accent)}
+/* saved cutouts */
+#gallery{width:min(100%,760px);display:grid;gap:14px;margin-top:18px;animation:rise .4s}
+#gallery h2{font:700 1.3rem 'Bricolage Grotesque',system-ui,sans-serif}
+#gallery p{font-size:.8rem;color:var(--mute);margin-top:-10px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+#cards figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;display:grid;gap:8px;animation:rise .4s;transition:transform .25s,border-color .25s}
+#cards figure:hover{transform:translateY(-3px);border-color:var(--accent)}
+#cards img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;background:repeating-conic-gradient(#e6e1da 0 25%,#fff 0 50%) 0 0/16px 16px}
+#cards div{display:flex;gap:6px;justify-content:center}
+#cards button{font-size:.78rem;padding:5px 12px}
+#clear{justify-self:center;background:transparent;color:var(--mute);border-color:var(--line)}
+@media(max-width:520px){#quality{grid-auto-flow:row}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<i class="orb"></i><i class="orb"></i>
-<header><strong>Appy’s BG Remover</strong><a href="https://appys.co/">← appys.co home</a></header>
-<h1>Cut it out.</h1>
-<p>Remove a background without your photo leaving your device.</p>
-<label class="row">Quality <select id="quality"><option value="std">Standard, 44 MB download</option><option value="high">High detail, about 200 MB</option></select></label>
-<label id="drop">Drop a photo here, paste it, or tap to choose<input id="file" type="file" accept="image/*"></label>
+<canvas id="trail" aria-hidden="true"></canvas>
+<header><a id="home" href="./">Appy’s BG Remover</a><a href="https://appys.co/">← appys.co home</a></header>
+<h1 aria-label="Cut it out."><span>Cut it out.</span><span class="half" aria-hidden="true">Cut it out.</span><span class="half" aria-hidden="true">Cut it out.</span></h1>
+<p class="hint">Swipe across the title to cut it</p>
+<p class="sub">Remove a background without your photo leaving your device.</p>
+<fieldset id="quality"><legend>Quality</legend>
+  <label><input type="radio" name="q" value="std" checked><b>Standard</b><small>44 MB download</small></label>
+  <label><input type="radio" name="q" value="high"><b>High detail</b><small>about 200 MB</small></label>
+  <label id="bestcard" hidden><input type="radio" name="q" value="best"><b>Best detail</b><small id="bestnote">🔒 licence · about 123 MB</small></label>
+</fieldset>
+<label id="drop">
+  <svg class="ants" aria-hidden="true"><rect/></svg>
+  <span>Drop a photo here, paste it, or tap to choose</span>
+  <small>It stays on your device</small>
+  <input id="file" type="file" accept="image/*">
+</label>
 <p id="msg" role="status"></p>
-<div id="view" hidden><canvas id="cut"></canvas><canvas id="before"></canvas></div>
+<div id="bar" hidden><i></i></div>
+<div id="steps" hidden><span>Load model</span><span>Find subject</span><span>Cut it out</span></div>
+<div id="stage">
+<div id="view" hidden><canvas id="cut"></canvas><canvas id="before"></canvas><canvas id="fx"></canvas></div></div>
 <div id="tools" class="row" hidden>
   <label>Edge crispness <input id="crisp" type="range" min="0" max="90" value="0"></label>
   <label>Compare <input id="compare" type="range" value="0"></label>
@@ -70,12 +148,30 @@ button{background:#ffd43b;color:#120d35;cursor:pointer}
   <button id="activate">Unlock</button>
   <span id="keymsg" role="status"></span>
 </div>
+<section id="gallery" aria-label="Your cutouts" hidden>
+  <h2>Your cutouts</h2>
+  <p>Saved only in this browser, on this device.</p>
+  <div id="cards"></div>
+  <button id="clear">Delete all</button>
+</section>
 <script type="module">
 const $=s=>document.querySelector(s),cut=$('#cut'),before=$('#before'),view=$('#view');
 const g=cut.getContext('2d',{willReadFrequently:true});
 const realFetch=window.fetch.bind(window);
 window.fetch=(u,o)=>realFetch(u,o&&o.headers instanceof Headers?{...o,headers:Object.fromEntries(o.headers)}:o);
 const loaded={};let busy=false,name='cutout',source,alpha;
+let photoURL,photoId,made={},current='std';
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const quality=()=>$('#quality input:checked').value;
+const pick=q=>$(`#quality input[value="${q}"]`).checked=true;
+// 1 loading the model, 2 finding the subject, 3 done
+const step=n=>{$('#steps').hidden=!n;document.body.dataset.step=n};
+// The quality cards are locked while working or painting
+const lock=on=>$('#quality').disabled=on;
+function progress(p){
+  const bar=$('#bar');bar.hidden=p===false;bar.classList.toggle('known',p>=0&&p!==true);
+  bar.firstChild.style.width=p===true?'':p+'%';
+}
 function draw(){
   const image=new ImageData(new Uint8ClampedArray(source.data),source.width,source.height);
   const edge=$('#crisp').value/200,scale=1/(1-2*edge);
@@ -83,6 +179,7 @@ function draw(){
   g.putImageData(image,0,0);
 }
 $('#crisp').oninput=draw;
+$('#crisp').onchange=()=>{if(!busy&&source)keep(photoId,name+'-no-bg')};
 
 // Use the same tab icon as the main site
 (async()=>{
@@ -99,7 +196,7 @@ $('#crisp').oninput=draw;
 
 async function engine(q){
   if(loaded[q])return loaded[q];
-  const progress_callback=p=>{if(p.status==='progress'&&p.file.endsWith('.onnx'))$('#msg').textContent=`Downloading model: ${Math.round(p.progress)}%`};
+  const progress_callback=p=>{if(p.status==='progress'&&p.file.endsWith('.onnx')){$('#msg').textContent=`Downloading model: ${Math.round(p.progress)}%`;progress(Math.round(p.progress))}};
   if(q==='std'){
     const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
     const remove=await pipeline('background-removal','onnx-community/ormbg-ONNX',{device:'wasm',dtype:'q8',progress_callback});
@@ -143,30 +240,122 @@ function refine(mask,px,w,h){
   return mask.map((m,i)=>mp[i]<.02||mp[i]>.98?m:Math.min(1,Math.max(0,ma[i]*I[i]+mb[i])));
 }
 
+// Work out the mask for the current photo with the chosen model, or reuse it
+async function maskFor(q){
+  if(made[q])return made[q];
+  $('#msg').textContent='Getting the model ready…';progress(true);step(1);
+  const remove=await engine(q);
+  $('#msg').textContent='Cutting it out…';progress(true);step(2);
+  await new Promise(r=>setTimeout(r,100));
+  const w=source.width,h=source.height;
+  return made[q]=refine(await remove(photoURL,w,h),source.data,w,h);
+}
+function endWork(){if(document.body.dataset.step!=='3')step(0);view.classList.remove('busy');progress(false);busy=false;lock(false)}
+
+// Wipe from the old picture to the cutout while the removed background blows away
+function reveal(){
+  view.classList.remove('busy');
+  const fx=$('#fx'),x=fx.getContext('2d'),slider=$('#compare');
+  const setX=v=>view.style.setProperty('--x',v+'%');
+  cancelAnimationFrame(reveal.frame);
+  if(calm){setX(0);return}
+  const k=Math.min(1,700/Math.max(source.width,source.height)),w=fx.width=Math.round(source.width*k),h=fx.height=Math.round(source.height*k);
+  const bits=[];
+  for(let n=0;n<6000&&bits.length<900;n++){
+    const px=Math.random()*source.width|0,py=Math.random()*source.height|0,i=py*source.width+px;
+    if(alpha[i]<.2)bits.push({x:px*k,y:py*k,vx:1+Math.random()*3,vy:-1-Math.random()*2.5,life:1,size:2+Math.random()*4,
+      color:`rgb(${source.data[i*4]},${source.data[i*4+1]},${source.data[i*4+2]})`});
+  }
+  const inside=(px,py)=>alpha[(py/k|0)*source.width+(px/k|0)]>=.5,outline=[];
+  for(let py=1;py<h-1;py++)for(let px=1;px<w-1;px++){
+    const on=inside(px,py);
+    if(on&&(!inside(px-1,py)||!inside(px+1,py)||!inside(px,py-1)||!inside(px,py+1)))outline.push([px,py]);
+  }
+  setX(100);view.classList.add('wiping');
+  cut.classList.remove('glow');void cut.offsetWidth;cut.classList.add('glow');
+  const start=performance.now();
+  (function step(now){
+    const t=Math.min(1,Math.max(0,(now-start)/1300)),edge=1-t*t*(3-2*t);
+    setX(edge*100);if(t===1)view.classList.remove('wiping');
+    x.clearRect(0,0,w,h);let alive=false;
+    for(const b of bits){
+      if(b.life<=0)continue;
+      alive=true;
+      if(b.x<edge*w)continue;
+      b.x+=b.vx;b.y+=b.vy;b.vy+=.04;b.life-=.02;
+      x.globalAlpha=Math.max(0,b.life);x.fillStyle=b.color;x.fillRect(b.x,b.y,b.size*b.life,b.size*b.life);
+    }
+    const after=now-start-1300;
+    if(after>0&&after<2600){
+      alive=true;x.globalAlpha=Math.min(1,(2600-after)/600);
+      for(const [px,py] of outline){x.fillStyle=((px+py+now/25)/9|0)%2?'#ffb08a':'#0e2829';x.fillRect(px-1,py-1,3,3)}
+    }
+    if(t<1||alive)reveal.frame=requestAnimationFrame(step);else x.clearRect(0,0,w,h);
+  })(start);
+  slider.value=0;
+}
+// Stop the wipe as soon as the person takes over
+function stopReveal(){
+  cancelAnimationFrame(reveal.frame);view.classList.remove('wiping');
+  const fx=$('#fx');fx.getContext('2d').clearRect(0,0,fx.width,fx.height);
+  view.style.setProperty('--x',$('#compare').value+'%');
+}
+
+function show(q){
+  alpha=made[q];current=q;draw();step(3);
+  endErase();$('#erase').hidden=false;$('#tools').hidden=false;
+  $('#msg').textContent=`Done: ${source.width} × ${source.height}`;
+  keep(photoId,name+'-no-bg');
+  reveal();
+}
+
 async function run(file){
   if(!file||!file.type.startsWith('image/')||busy)return;
-  busy=true;$('#tools').hidden=true;$('#erase').hidden=true;$('#brushbar').hidden=true;cut.classList.remove('paint');$('#compare').value=0;view.style.setProperty('--x','0%');
-  const url=URL.createObjectURL(file);
+  busy=true;lock(true);stopReveal();
+  $('#tools').hidden=true;$('#erase').hidden=true;$('#brushbar').hidden=true;cut.classList.remove('paint');$('#compare').value=0;view.style.setProperty('--x','0%');
+  if(photoURL)URL.revokeObjectURL(photoURL);
+  photoURL=URL.createObjectURL(file);made={};photoId=Date.now()+'-'+Math.random().toString(36).slice(2);
   try{
     const bitmap=await createImageBitmap(file),w=bitmap.width,h=bitmap.height;
     cut.width=before.width=w;cut.height=before.height=h;
     g.drawImage(bitmap,0,0);before.getContext('2d').drawImage(bitmap,0,0);
-    view.hidden=false;view.classList.add('busy');
-    $('#msg').textContent='Getting the model ready…';
-    const remove=await engine($('#quality').value);
-    $('#msg').textContent='Cutting it out…';
-    await new Promise(r=>setTimeout(r,100));
-    let mask=await remove(url,w,h);
-    const image=g.getImageData(0,0,w,h);
-    mask=refine(mask,image.data,w,h);
-    source=image;alpha=mask;
-    draw();
-    endErase();$('#erase').hidden=false;
+    source=g.getImageData(0,0,w,h);
+    view.hidden=false;view.classList.add('busy');document.body.classList.add('loaded');
     name=file.name.replace(/\.\w+$/,'')||'cutout';
-    $('#tools').hidden=false;$('#msg').textContent=`Done: ${w} × ${h}`;
-  }catch(e){console.error(e);view.hidden=true;$('#msg').textContent='That did not work: '+e.message}
-  URL.revokeObjectURL(url);view.classList.remove('busy');busy=false;
+    const q=quality();await maskFor(q);show(q);
+  }catch(e){console.error(e);view.hidden=true;source=null;document.body.classList.remove('loaded');$('#msg').textContent='That did not work: '+e.message}
+  endWork();
 }
+
+// A click, not a change: Standard can still be ticked while the licence box is open
+$('#quality').addEventListener('click',e=>{
+  if(e.target.matches('input')&&e.target.value!=='best'){$('#unlock').hidden=true;$('#keymsg').textContent=''}
+});
+
+// Changing quality redoes the current photo straight away
+$('#quality').onchange=async()=>{
+  const q=quality();
+  if(q==='best'&&!paid){
+    pick(current);
+    $('#unlock').hidden=false;$('#keymsg').textContent='Best detail needs a licence. Unlock, then choose it again.';
+    return;
+  }
+  if(!source||view.hidden){current=q;return}
+  if(busy){pick(current);return}
+  busy=true;lock(true);stopReveal();
+  $('#tools').hidden=true;$('#erase').hidden=true;$('#compare').value=0;view.style.setProperty('--x','0%');
+  try{
+    if(!made[q]){
+      // Show the original photo while the other model works
+      view.classList.add('busy');
+    }
+    await maskFor(q);show(q);
+  }catch(e){
+    console.error(e);pick(current);show(current);
+    $('#msg').textContent='That model did not work here, so the last result is kept: '+e.message;
+  }
+  endWork();
+};
 
 $('#file').onchange=e=>{run(e.target.files[0]);e.target.value=''};
 const drop=$('#drop');
@@ -174,13 +363,13 @@ drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
 drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');run(e.dataTransfer.files[0])};
 document.addEventListener('paste',e=>run(e.clipboardData.files[0]));
-$('#compare').oninput=e=>view.style.setProperty('--x',e.target.value+'%');
+$('#compare').oninput=stopReveal;
 const TOOL_ID='Nj65Ymtka0zNIwHrxT-Wsw==',ALL_ID='j-xbN04faXUtCQPS6MCvYA==';
 let paid=false;
 try{paid=localStorage.getItem('bgLicence')==='yes'||localStorage.getItem('appysAll')==='yes'}catch{}
 
 // Licence holders only see the full-quality button
-const showPaid=()=>{$('#save').hidden=true;$('#unlock').hidden=true};
+const showPaid=()=>{$('#save').hidden=true;$('#unlock').hidden=true;$('#bestnote').textContent='about 123 MB'};
 if(paid)showPaid();
 
 function download(maxSide){
@@ -209,7 +398,7 @@ $('#activate').onclick=async()=>{
     paid=true;
     try{localStorage.setItem(store,'yes')}catch{}
     showPaid();
-    $('#msg').textContent='Unlocked. Download at full resolution, or add your photo again with Best detail.';
+    $('#msg').textContent='Unlocked. Download at full resolution, or pick Best detail above.';
   }catch(e){$('#keymsg').textContent=e.message}
 };
 
@@ -222,14 +411,79 @@ $('#activate').onclick=async()=>{
     return;
   }
   $('#compat').textContent='✓ This device has the graphics feature Best detail needs. A licence unlocks it and full-resolution downloads.';
-  $('#quality').add(new Option('Best detail, licence holders, about 123 MB','best'));
-  $('#quality').onchange=e=>{
-    if(e.target.value!=='best'||paid)return;
-    e.target.value='std';
-    $('#unlock').hidden=false;
-    $('#keymsg').textContent='Best detail needs a licence. Unlock, then choose it again.';
-  };
+  $('#bestcard').hidden=false;
 })().catch(e=>console.warn(e));
+
+// Saved cutouts, kept in this browser only
+const db=new Promise((ok,no)=>{
+  const r=indexedDB.open('appys-bg',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('cuts',{keyPath:'id'});
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);
+});
+db.catch(e=>console.warn(e));
+const store=(mode,act)=>db.then(d=>new Promise((ok,no)=>{
+  const t=d.transaction('cuts',mode),r=act(t.objectStore('cuts'));
+  t.oncomplete=()=>ok(r.result);t.onabort=()=>no(t.error);
+}));
+const scaled=(image,maxSide)=>{
+  const k=Math.min(1,maxSide/Math.max(image.width,image.height));
+  const c=canvas(Math.round(image.width*k),Math.round(image.height*k));
+  c.getContext('2d').drawImage(image,0,0,c.width,c.height);
+  return c;
+};
+const png=c=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('Could not make the PNG'))));
+let writes=Promise.resolve(),urls=[];
+const deleted=new Set();
+function keep(id,title){
+  if(deleted.has(id))return;
+  // Copy the picture now, before anything else is drawn over it
+  const full=scaled(cut,Infinity),small=scaled(cut,320);
+  writes=writes.then(async()=>{
+    const item={id,title,time:Date.now(),full:await png(full),small:await png(small)};
+    if(deleted.has(id))return;
+    await store('readwrite',s=>s.put(item));
+    await gallery();
+  }).catch(e=>{console.warn(e);$('#msg').textContent='Done, but this browser could not save a copy. Download it now.'});
+}
+async function gallery(){
+  const items=(await store('readonly',s=>s.getAll())).sort((a,b)=>b.time-a.time);
+  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+  $('#gallery').hidden=!items.length;
+  $('#cards').replaceChildren(...items.map(item=>{
+    const card=document.createElement('figure'),img=document.createElement('img'),row=document.createElement('div');
+    img.src=URL.createObjectURL(item.small);img.alt=item.title;urls.push(img.src);
+    const button=(label,act)=>{const b=document.createElement('button');b.textContent=label;b.onclick=act;row.append(b)};
+    button('Download',async()=>{
+      // Same limits as a new cutout: full size needs a licence
+      const blob=paid?item.full:await png(scaled(await createImageBitmap(item.full),1080));
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=item.title+'.png';a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    });
+    button('Delete',async()=>{deleted.add(item.id);await store('readwrite',s=>s.delete(item.id));await gallery()});
+    card.append(img,row);
+    return card;
+  }));
+}
+$('#clear').onclick=async()=>{
+  if(!confirm('Delete all saved cutouts? This cannot be undone.'))return;
+  const ids=await store('readonly',s=>s.getAllKeys());
+  ids.forEach(id=>deleted.add(id));
+  await store('readwrite',s=>s.clear());await gallery();
+};
+
+// The name in the corner goes back to the start
+$('#home').onclick=e=>{
+  e.preventDefault();
+  // Work in progress can only be dropped by reloading
+  if(busy){location.reload();return}
+  stopReveal();endErase();lock(false);progress(false);step(0);
+  if(photoURL)URL.revokeObjectURL(photoURL);
+  photoURL=source=alpha=null;made={};current='std';pick('std');
+  for(const id of ['#view','#tools','#erase','#unlock'])$(id).hidden=true;
+  $('#msg').textContent=$('#keymsg').textContent='';$('#crisp').value=$('#compare').value=0;
+  document.body.classList.remove('loaded');$('h1').classList.remove('cut');
+  scrollTo({top:0,behavior:'smooth'});
+};
 
 // Subject remover: select, touch up, then let LaMa paint the gap
 let suffix='-no-bg',lama,painting=false,last;
@@ -254,11 +508,11 @@ $('#erase').onclick=()=>{
   const m=marks.getContext('2d'),d=Math.max(3,Math.round(Math.max(w,h)/100));
   for(let a=0;a<16;a++)m.drawImage(t,Math.cos(a*Math.PI/8)*d,Math.sin(a*Math.PI/8)*d);
   m.drawImage(t,0,0);
-  cut.classList.add('paint');$('#brushbar').hidden=false;$('#erase').hidden=true;$('#tools').hidden=true;
+  stopReveal();lock(true);cut.classList.add('paint');$('#brushbar').hidden=false;$('#erase').hidden=true;$('#tools').hidden=true;
   $('#compare').value=0;view.style.setProperty('--x','0%');
   preview();
 };
-$('#back').onclick=()=>{if(busy)return;endErase();$('#erase').hidden=false;$('#tools').hidden=false;draw()};
+$('#back').onclick=()=>{if(busy)return;lock(false);endErase();$('#erase').hidden=false;$('#tools').hidden=false;draw()};
 function stroke(e){
   const r=cut.getBoundingClientRect(),x=(e.clientX-r.left)*cut.width/r.width,y=(e.clientY-r.top)*cut.height/r.height;
   const m=marks.getContext('2d');
@@ -281,7 +535,7 @@ async function loadLama(){
   const total=+res.headers.get('content-length')||208044816,chunks=[];let got=0;
   const reader=res.body.getReader();
   for(;;){const {done,value}=await reader.read();if(done)break;chunks.push(value);got+=value.length;
-    $('#msg').textContent=`Downloading fill model: ${Math.min(100,Math.round(got/total*100))}%`}
+    const p=Math.min(100,Math.round(got/total*100));$('#msg').textContent=`Downloading fill model: ${p}%`;progress(p)}
   const bytes=new Uint8Array(await new Blob(chunks).arrayBuffer());
   return lama={ort,session:await ort.InferenceSession.create(bytes,{executionProviders:['wasm']})};
 }
@@ -292,10 +546,10 @@ $('#fill').onclick=async()=>{
   let x0=w,y0=h,x1=0,y1=0;
   for(let i=3;i<px.length;i+=4)if(px[i]>20){const x=(i>>2)%w,y=(i>>2)/w|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
   if(x1<=x0){$('#msg').textContent='Paint over something first.';return}
-  busy=true;$('#fill').disabled=true;
+  busy=true;$('#fill').disabled=true;progress(true);
   try{
     const {ort,session}=await loadLama();
-    $('#msg').textContent='Filling the background. This can take a while…';
+    $('#msg').textContent='Filling the background. This can take a while…';progress(true);
     await new Promise(r=>setTimeout(r,100));
     // Crop around the selection, keeping plenty of surroundings for context
     const side=Math.max(x1-x0,y1-y0)*2,cw=Math.min(w,Math.max(512,side)),ch=Math.min(h,Math.max(512,side));
@@ -312,12 +566,83 @@ $('#fill').onclick=async()=>{
     p.filter='blur(2px)';p.drawImage(marks,0,0);p.filter='none';p.drawImage(marks,0,0);
     p.globalCompositeOperation='source-in';p.drawImage(f,cx,cy,cw,ch);
     g.drawImage(photo,0,0);g.drawImage(patch,0,0);
+    keep(photoId+'-fill',name+'-subject-removed');
     suffix='-subject-removed';cut.classList.remove('paint');$('#brushbar').hidden=true;$('#erase').hidden=false;
     $('#crisp').parentElement.hidden=true;$('#tools').hidden=false;
-    $('#msg').textContent='Done. Slide Compare to check it.';
+    lock(false);$('#msg').textContent='Done. Slide Compare to check it.';
   }catch(e){console.error(e);$('#msg').textContent='Fill failed: '+e.message}
-  busy=false;$('#fill').disabled=false;
+  busy=false;$('#fill').disabled=false;progress(false);
 };
+
+// The title is cut wherever the person swipes across it
+(()=>{
+  const h1=$('h1'),halves=h1.querySelectorAll('.half'),layer=$('#trail'),x=layer.getContext('2d');
+  let last,entry,heal,trail=[],drawing=false;
+  const inside=(p,r)=>p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom;
+  // Keep the part of a shape that lies on one side of the cut
+  const side=(shape,a,n,sign)=>{
+    const out=[],d=p=>((p[0]-a[0])*n[0]+(p[1]-a[1])*n[1])*sign;
+    shape.forEach((p,i)=>{
+      const q=shape[(i+1)%shape.length],u=d(p),v=d(q);
+      if(u>=0)out.push(p);
+      if(u*v<0)out.push([p[0]+(q[0]-p[0])*u/(u-v),p[1]+(q[1]-p[1])*u/(u-v)]);
+    });
+    return out;
+  };
+  function slice(from,to){
+    const r=h1.getBoundingClientRect(),dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
+    if(len<20)return;
+    const a=[from.x-r.left,from.y-r.top],n=[-dy/len,dx/len],w=r.width,h=r.height;
+    const box=[[-20,-20],[w+20,-20],[w+20,h+20],[-20,h+20]];
+    const parts=[1,-1].map(sign=>side(box,a,n,sign));
+    if(parts.some(p=>p.length<3))return;
+    parts.forEach((shape,i)=>{
+      const sign=i?-1:1;
+      halves[i].style.clipPath=`polygon(${shape.map(p=>p[0]/w*100+'% '+p[1]/h*100+'%').join(',')})`;
+      halves[i].style.transform=`translate(${n[0]*sign*7}px,${n[1]*sign*7}px) rotate(${sign*.6}deg)`;
+    });
+    h1.classList.add('cut');
+    // Join it up again so it can be cut once more
+    clearTimeout(heal);heal=setTimeout(()=>{
+      halves.forEach(el=>el.style.transform='none');
+      heal=setTimeout(()=>h1.classList.remove('cut'),700);
+    },2800);
+  }
+  // Does a fast swipe pass right through the title between two pointer events?
+  const crosses=(a,b,r)=>{
+    for(let i=1;i<20;i++)if(inside({x:a.x+(b.x-a.x)*i/20,y:a.y+(b.y-a.y)*i/20},r))return true;
+    return false;
+  };
+  function move(e){
+    const p={x:e.clientX,y:e.clientY},r=h1.getBoundingClientRect();
+    if(last){
+      const was=inside(last,r),is=inside(p,r);
+      if(!was&&is)entry=last;
+      else if(was&&!is&&entry){slice(entry,p);entry=null}
+      else if(!was&&!is&&crosses(last,p,r))slice(last,p);
+    }
+    last=p;
+    if(!calm&&p.y>r.top-60&&p.y<r.bottom+60){trail.push({...p,t:performance.now()});if(!drawing)paint()}
+  }
+  function paint(){
+    const now=performance.now();
+    if(layer.width!==innerWidth||layer.height!==innerHeight){layer.width=innerWidth;layer.height=innerHeight}
+    x.clearRect(0,0,layer.width,layer.height);
+    trail=trail.filter(p=>now-p.t<220);
+    x.strokeStyle='#ffb08a';x.lineCap='round';
+    for(let i=1;i<trail.length;i++){
+      x.lineWidth=2.5*(1-(now-trail[i].t)/220);
+      x.beginPath();x.moveTo(trail[i-1].x,trail[i-1].y);x.lineTo(trail[i].x,trail[i].y);x.stroke();
+    }
+    drawing=trail.length>0;
+    if(drawing)requestAnimationFrame(paint);
+  }
+  addEventListener('pointermove',move);
+  // A finger starts a new swipe each time it touches down
+  addEventListener('pointerdown',e=>{last={x:e.clientX,y:e.clientY};entry=null});
+  addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')last=entry=null});
+})();
+gallery().catch(e=>console.warn(e));
 </script>
 </body>
 </html>
