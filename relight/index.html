@@ -4,82 +4,94 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Appy’s Relight</title>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0e1117;--card:#171c26;--line:#2a3242;--text:#e9edf5;--mute:#8d98ad;--warm:#ffb454}
+/* Neutral greys; the accent is whatever colour the light is */
+:root{color-scheme:dark;--bg:#0d0e10;--card:#181a1e;--line:#2c2f36;--text:#f1f1ef;--mute:#9a9da5;--blue:#ffd2a1;--sun:#ffd2a1}
 *{box-sizing:border-box;margin:0}
-body{font:300 16px/1.6 Outfit,system-ui,sans-serif;background:var(--bg);color:var(--text);text-align:center;padding:0 16px 48px;min-height:100vh}
-body:before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(500px circle at var(--mx,50%) var(--my,20%),#ffb45422,transparent 70%)}
-body>*{position:relative}
-header{display:flex;justify-content:space-between;padding:20px 4px;font-weight:500}
-a{color:var(--warm);text-decoration:none}
-h1{font-size:clamp(3rem,10vw,6.5rem);font-weight:800;line-height:1.05;letter-spacing:-.04em;margin-top:24px;background:radial-gradient(circle at var(--sweep) 40%,#fff3df,var(--warm) 12%,#495369 40%) fixed;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rise 1s cubic-bezier(.2,1,.3,1),sweep 6s ease-in-out infinite alternate}
-@property --sweep{syntax:'<percentage>';inherits:false;initial-value:30%}
-@keyframes sweep{from{--sweep:20%}to{--sweep:80%}}
-@keyframes rise{from{opacity:0;transform:translateY(40px)}}
-p{color:var(--mute);animation:rise 1s .1s backwards}
-.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;margin:18px 0;animation:rise .8s .2s backwards}
+body{font:400 16px/1.6 Figtree,system-ui,sans-serif;background:var(--bg);color:var(--text);text-align:center;padding:0 16px 64px;min-height:100vh}
+body>*{position:relative}body>*:not(#ambient){z-index:1}
 [hidden]{display:none!important}
-button,.pick,input[type=text]{font:500 1rem Outfit,system-ui,sans-serif;border:1px solid var(--line);border-radius:99px;padding:12px 24px;background:var(--card);color:var(--text)}
-button,.pick{cursor:pointer;transition:transform .2s,box-shadow .2s}
-button:hover,.pick:hover{transform:translateY(-3px);box-shadow:0 8px 28px #ffb45440}
-.pick,#save,#activate{background:var(--warm);border-color:var(--warm);color:#1a1205}
-.pick{padding:18px 36px;animation:glow 3s ease-in-out infinite}
-.pick:focus-within{outline:2px solid #fff}
-@keyframes glow{50%{box-shadow:0 0 48px #ffb45466}}
-button:disabled{opacity:.5}
-canvas{max-width:100%;max-height:65vh;border-radius:20px;touch-action:none;cursor:crosshair;box-shadow:0 30px 80px #000a;animation:on 1.2s ease}
-@keyframes on{from{filter:brightness(0);transform:scale(.96)}}
-#controls .row label{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
-input{accent-color:var(--warm)}
+header{display:flex;justify-content:space-between;align-items:center;padding:20px 4px;font-weight:600}
+a{color:var(--blue);text-decoration:none}
+.brand{font:700 1.2rem Syne,system-ui,sans-serif!important;background:none!important;border:0!important;padding:0!important;box-shadow:none!important;color:var(--text)}
+button,.pick,input[type=text]{font:600 1rem Figtree,system-ui,sans-serif;border:1px solid var(--line);border-radius:12px;padding:12px 22px;background:var(--card);color:var(--text)}
+button,.pick{cursor:pointer;transition:transform .3s cubic-bezier(.2,1.4,.4,1),box-shadow .3s,border-color .2s,background-color .2s}
+button:hover,.pick:hover{transform:translateY(-2px);box-shadow:0 8px 20px #00000018;border-color:var(--blue)}
+button:active,.pick:active{transform:scale(.97)}
+button:disabled{opacity:.45;pointer-events:none}
+button:focus-visible,a:focus-visible,.pick:focus-within{outline:3px solid var(--blue);outline-offset:3px}
+.pick,#save,#activate{background:var(--blue);border-color:var(--blue);color:#111}
+.pick{padding:16px 40px}
 #file{position:absolute;opacity:0;width:1px}
-#msg:not(:empty){color:var(--warm);animation:blink 1.4s ease-in-out infinite}
-@keyframes blink{50%{opacity:.5}}
-@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
-/* immersive layer */
-#qrow{margin-top:0}
-.quality{display:inline-flex;align-items:center;gap:12px;padding:6px 6px 6px 20px;border:1px solid var(--line);border-radius:99px;background:#171c26aa;backdrop-filter:blur(12px);color:var(--mute);font-size:.92rem}
-.quality select{appearance:none;font:500 .92rem Outfit,system-ui,sans-serif;color:var(--text);cursor:pointer;border:0;border-radius:99px;padding:8px 38px 8px 16px;background:var(--line) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffb454' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center}
-.quality select:focus-visible{outline:2px solid var(--warm)}
-.quality option{background:var(--card);color:var(--text)}
-body{padding-bottom:64px}
-#ambient{max-width:none;max-height:none;position:fixed;inset:-10%;width:120%;height:120%;filter:blur(90px) saturate(1.6);opacity:0;transition:opacity 1.5s;pointer-events:none;z-index:0;border-radius:0;box-shadow:none;animation:drift 14s ease-in-out infinite alternate}
-.loaded #ambient{opacity:.38}
-@keyframes drift{to{transform:scale(1.12) rotate(3deg)}}
-body>*:not(#ambient){z-index:1}
-h1{transition:font-size .8s cubic-bezier(.2,1,.3,1),margin .8s}
-.loaded h1{font-size:2rem;margin-top:0}
-.loaded h1+p{display:none}
-.sun{width:150px;height:150px;margin:28px auto;border-radius:50%;background:radial-gradient(circle at var(--lx,35%) var(--ly,30%),#fff3df,#ffb454 18%,#5a3b1c 52%,#151a24 75%);box-shadow:0 0 90px #ffb45433;animation:float 5s ease-in-out infinite}
-.loaded .sun{display:none}
-@keyframes float{50%{transform:translateY(-14px)}}
-.stage{position:relative;display:inline-block;max-width:100%;line-height:0;border-radius:20px;overflow:hidden}
+#scene{position:relative;max-width:1100px;margin:0 auto;height:clamp(260px,46vw,480px);touch-action:pan-y;cursor:none;animation:rise .7s}
+#relief{display:block;width:100%;height:100%;border-radius:24px;box-shadow:none;cursor:none}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#scene.flat{height:auto;padding:60px 0;cursor:auto}
+#scene.flat h1{position:static;width:auto;height:auto;clip-path:none;font:800 clamp(2.4rem,8vw,5.5rem)/1.15 Syne,system-ui,sans-serif}
+#scene.flat #relief,#scene.flat+#lamps{display:none}
+#hint{color:var(--mute);font-size:.92rem;margin-top:4px}
+#lamps{display:flex;justify-content:center;gap:14px;margin:12px 0 4px}
+#lamps button{width:30px;height:30px;padding:0;border-radius:50%;background:var(--c);border:3px solid var(--bg);outline-offset:2px}
+#lamps button[aria-pressed=true]{box-shadow:0 0 0 2px var(--c)}
+.loaded #scene,.loaded #lamps,.loaded #hint{display:none}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;margin:18px 0;animation:rise .6s cubic-bezier(.2,1,.3,1) backwards}
+#qrow{margin-top:0;flex-direction:column;gap:6px;color:var(--mute);font-size:.9rem}
+#quality{display:none}
+.seg{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;background:#181a1e;border-radius:16px;width:min(340px,100%)}
+.seg:before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:#2c2f36;border-radius:12px;box-shadow:0 3px 10px #00000022;transition:transform .35s cubic-bezier(.2,1,.3,1)}
+.seg.fast:before{transform:translateX(100%)}
+.seg button{position:relative;background:none;border:0;padding:8px;line-height:1.3;color:var(--text);box-shadow:none!important;transform:none!important}
+.seg small{display:block;font-weight:400;color:var(--mute)}
+.seg button[aria-pressed=true]{color:var(--blue)}
+#msg:not(:empty){color:var(--blue);font-weight:600}
+canvas{max-width:100%;border-radius:20px;touch-action:none;cursor:crosshair;box-shadow:0 24px 60px #00000033}
+#ambient{display:none}
+.stage{display:inline-block;max-width:100%;line-height:0;border-radius:20px;overflow:hidden}
 .stage:has(canvas[hidden]){display:none}
-.stage canvas{max-height:70vh}
+.stage canvas{max-height:70vh;animation:rise .8s}
+.busy .stage:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 40%,#ffc93366,transparent 60%);animation:scan 1.6s linear infinite}
+.orb{position:absolute;width:20px;height:20px;margin:-10px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 14px 3px var(--glow,#ffc933);pointer-events:none}
+.orb.on{width:30px;height:30px;margin:-15px;border-width:3px}
 #chips{display:contents}
 .chip{display:inline-flex;gap:8px;align-items:center;padding:8px 16px}
 .chip i{width:10px;height:10px;border-radius:50%}
-.chip.on{border-color:var(--warm);background:var(--line)}
+.chip.on{border-color:var(--blue);background:#2c2f36}
 #add,#remove{padding:8px 16px}
-.orb.on{width:30px;height:30px;margin:-15px;border-width:3px}
-.orb{position:absolute;width:20px;height:20px;margin:-10px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 24px 8px var(--glow,#ffb454);pointer-events:none}
-.busy .stage:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 40%,#ffb45455,transparent 60%);animation:scan 1.6s linear infinite}
+input{accent-color:var(--blue)}
+#controls p{color:var(--mute)}
+#controls .dock{position:sticky;bottom:12px;max-width:980px;margin:12px auto;padding:12px;border-radius:20px;background:#181a1eee;backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 16px 40px #00000022}
+.dock label{display:flex;gap:10px;align-items:center;padding:6px 10px;font-size:.92rem;border-radius:10px;transition:background .2s}
+.dock label:hover{background:#ffffff0d}
+#library{max-width:980px;margin:48px auto 0}
+#library h2{font:700 1.5rem Syne,system-ui,sans-serif}
+#library>p{color:var(--mute)}
+#shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;margin:16px 0}
+.shot{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;animation:rise .45s backwards;transition:transform .3s,box-shadow .3s}
+.shot:hover{transform:translateY(-4px);box-shadow:0 12px 28px #00000022}
+.shot img{display:block;width:100%;aspect-ratio:1;object-fit:contain;border-radius:10px;background:var(--bg)}
+.shot p{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.85rem;margin:6px 0}
+.shot div{display:flex;gap:8px;justify-content:center}
+.shot button{padding:6px 12px;font-size:.85rem}
+body.drag .pick{transform:scale(1.12)}
+@keyframes rise{from{opacity:0;transform:translateY(20px)}}
 @keyframes scan{from{transform:translateY(-100%)}to{transform:translateY(100%)}}
-#controls .dock{position:sticky;bottom:12px;max-width:980px;margin:12px auto;padding:12px;border-radius:24px;background:#171c26cc;backdrop-filter:blur(18px);border:1px solid var(--line);box-shadow:0 20px 60px #000a}
-#controls .dock label{background:transparent;border:0;padding:6px 10px;font-size:.92rem;transition:background .2s}
-#controls .dock label:hover{background:#ffffff0d}
-#controls{position:static}
-body.drag .pick{transform:scale(1.15)}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <canvas id="ambient" width="32" height="32" aria-hidden="true"></canvas>
-<header><strong>Appy’s Relight</strong><a href="https://appys.co/">← appys.co home</a></header>
-<h1>Move the light.</h1>
-<p>Relight a picture on your own device.</p>
-<div class="sun" aria-hidden="true"></div>
+<header><button type="button" class="brand" id="home">Appy’s Relight</button><a href="https://appys.co/">← appys.co home</a></header>
+<div id="scene"><h1>Move the light.</h1><canvas id="relief" role="img" aria-label="Move the light, in raised letters. Arrow keys move the light." tabindex="0"></canvas></div>
+<div id="lamps" role="group" aria-label="Light colour">
+<button type="button" style="--c:#ffd2a1" data-c="#ffd2a1" aria-label="Warm" aria-pressed="true"></button>
+<button type="button" style="--c:#5fd4c8" data-c="#5fd4c8" aria-label="Teal" aria-pressed="false"></button>
+<button type="button" style="--c:#ff7a6b" data-c="#ff7a6b" aria-label="Coral" aria-pressed="false"></button>
+<button type="button" style="--c:#8fa8ff" data-c="#8fa8ff" aria-label="Blue" aria-pressed="false"></button>
+</div>
+<p id="hint">Move across the letters to light them, then try your own picture.</p>
 <div class="row"><label class="pick">Choose image<input id="file" type="file" accept="image/*"></label></div>
-<div class="row" id="qrow" hidden><label class="quality"><span>Depth quality</span><select id="quality"><option value="best">Best · 672 MB</option><option value="fast">Fast · smaller download</option></select></label></div>
+<div class="row" id="qrow" hidden><span>Depth quality</span><div class="seg" role="group" aria-label="Depth quality"><button type="button" data-q="best" aria-pressed="true">Best<small>672 MB</small></button><button type="button" data-q="fast" aria-pressed="false">Fast<small>Smaller download</small></button></div><select id="quality" hidden><option value="best">Best</option><option value="fast">Fast</option></select></div>
 <p id="msg" role="status"></p>
 <div class="stage"><canvas id="view" hidden></canvas><span id="marks"></span></div>
 <div id="controls" hidden>
@@ -106,6 +118,12 @@ body.drag .pick{transform:scale(1.15)}
   <input id="key" type="text" placeholder="Licence key" aria-label="Licence key">
   <button id="activate">Unlock</button>
 </div>
+<section id="library" hidden>
+  <h2>Your library</h2>
+  <p>Saved in this browser only. Clearing site data removes it.</p>
+  <div id="shots"></div>
+  <button type="button" id="wipe">Delete all</button>
+</section>
 <script type="module">
 const $=s=>document.querySelector(s),cv=$('#view');
 const gl=cv.getContext('webgl',{preserveDrawingBuffer:true});
@@ -308,7 +326,7 @@ async function depth(){
       const r=await depthLarge(c);
       const mask=await borrowedMask(c,r.w,r.h).catch(e=>{console.warn(e);return null});
       return {...r,mask,...lighting(c,r.w,r.h)}}
-    catch(e){console.error(e);$('#quality').value='fast';$('#msg').textContent='Best model failed here, using Standard…'}
+    catch(e){console.error(e);$('#quality').value='fast';$('#msg').textContent='Best model failed here, using Fast…'}
   }
   const r=await depthSmall(c);
   return {...r,...lighting(c,r.w,r.h)};
@@ -431,6 +449,7 @@ $('#save').onclick=()=>{
   size(paid);render();
   cv.toBlob(b=>{
     const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'-relit.png';a.click();
+    keep(b,a.download);
     setTimeout(()=>URL.revokeObjectURL(a.href),1000);size(false)});
   if(!paid)$('#unlock').hidden=false;
 };
@@ -452,8 +471,53 @@ $('#activate').onclick=async()=>{
   }catch(e){$('#msg').textContent=e.message}
 };
 
-// Page glow follows the pointer
-addEventListener('pointermove',e=>{document.body.style.setProperty('--mx',e.clientX+'px');document.body.style.setProperty('--my',e.clientY+'px')});
+// Library: every downloaded picture is kept in this browser
+const dbReady=new Promise((ok,no)=>{const r=indexedDB.open('relight-library',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('shots',{keyPath:'id',autoIncrement:true});
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function db(mode,run){
+  const t=(await dbReady).transaction('shots',mode),r=run(t.objectStore('shots'));
+  return new Promise((ok,no)=>{t.oncomplete=()=>ok(r.result);t.onabort=t.onerror=()=>no(t.error)});
+}
+async function keep(blob,file){
+  try{await db('readwrite',s=>s.add({blob,file}));await showLibrary()}
+  catch(e){console.warn(e);$('#msg').textContent='Downloaded, but it could not be saved to your library. Browser storage may be full or blocked.'}
+}
+let urls=[];
+async function showLibrary(){
+  const all=await db('readonly',s=>s.getAll());
+  urls.forEach(URL.revokeObjectURL);urls=[];
+  $('#library').hidden=!all.length;
+  $('#shots').replaceChildren(...all.reverse().map(({id,blob,file})=>{
+    const url=URL.createObjectURL(blob);urls.push(url);
+    const card=document.createElement('div');card.className='shot';
+    const img=Object.assign(new Image(),{src:url,alt:file});
+    const title=Object.assign(document.createElement('p'),{textContent:file});
+    const row=document.createElement('div');
+    const get=Object.assign(document.createElement('button'),{textContent:'Download',onclick:()=>Object.assign(document.createElement('a'),{href:url,download:file}).click()});
+    const del=Object.assign(document.createElement('button'),{textContent:'Delete',onclick:async()=>{await db('readwrite',s=>s.delete(id));showLibrary()}});
+    row.append(get,del);card.append(img,title,row);card.style.animationDelay=Math.min($('#shots').childElementCount,8)*.04+'s';return card;
+  }));
+}
+showLibrary().catch(e=>console.warn(e));
+// Delete all needs a second press
+let armed;
+const disarm=()=>{clearTimeout(armed);armed=0;$('#wipe').textContent='Delete all'};
+$('#wipe').onclick=async()=>{
+  if(!armed){$('#wipe').textContent='Press again to delete all';armed=setTimeout(disarm,4000);return}
+  disarm();await db('readwrite',s=>s.clear());showLibrary();
+};
+
+// The title goes back to the start screen
+$('#home').onclick=()=>{
+  if(busy){location.reload();return}
+  frame=null;src=null;made={};
+  cv.hidden=$('#controls').hidden=$('#unlock').hidden=true;$('#msg').textContent='';
+  for(const el of document.querySelectorAll('#controls input')){el.value=el.defaultValue;el.checked=el.defaultChecked}
+  lights=[{x:.25,y:.25,color:lamp==='#ffd2a1'?'#ffb45a':lamp,power:1.4,height:.3}];select(0);
+  scrollTo(0,0);
+};
+
 
 // Same tab icon as the main site
 fetch('/portfolio/').then(async r=>{
@@ -470,6 +534,97 @@ fetch('/portfolio/').then(async r=>{
      'Largest size: '+Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE))+' px'].join(' · ');
 })();
 
+// Depth quality buttons drive the hidden select
+for(const b of document.querySelectorAll('.seg button'))b.onclick=()=>{
+  const q=$('#quality');if(q.value===b.dataset.q)return;
+  q.value=b.dataset.q;q.onchange();
+};
+
+// Start screen: raised letters lit by the pointer, with the shadows they really cast
+let lamp='#ffd2a1';
+(async()=>{
+  const scene=$('#scene'),c=$('#relief'),g=c.getContext('webgl');
+  if(!g){scene.classList.add('flat');return}
+  await document.fonts.load('800 100px Syne').catch(()=>{});
+  const mk=(t,code)=>{const x=g.createShader(t);g.shaderSource(x,code);g.compileShader(x);return x};
+  const pr=g.createProgram();
+  g.attachShader(pr,mk(g.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
+  g.attachShader(pr,mk(g.FRAGMENT_SHADER,`precision mediump float;
+uniform sampler2D map;uniform vec2 size;uniform vec3 light,col;uniform float depth;
+float H(vec2 q){return texture2D(map,q/size).r*depth;}
+void main(){
+  vec2 q=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y);
+  float h=H(q),e=1.5;
+  vec3 n=normalize(vec3(H(q-vec2(e,0.))-H(q+vec2(e,0.)),H(q-vec2(0.,e))-H(q+vec2(0.,e)),2.*e));
+  vec3 to=light-vec3(q,h),l=normalize(to);
+  // Walk towards the light; anything taller than the ray blocks it
+  float shade=1.,end=clamp((depth-h)/max(light.z-h,1.),0.,1.);
+  for(int i=1;i<=48;i++){
+    float t=end*float(i)/48.;
+    shade=min(shade,clamp(1.-(H(q+to.xy*t)-(h+to.z*t))*.35,0.,1.));
+  }
+  float reach=1./(1.+dot(to.xy,to.xy)/(size.y*size.y*.8));
+  float grain=fract(sin(dot(q,vec2(12.9,78.2)))*43758.5);
+  vec3 stuff=mix(vec3(.17,.175,.19),vec3(.62,.62,.64),smoothstep(.1,.7,h/depth));
+  float diff=max(dot(n,l),0.),spec=pow(max(dot(n,normalize(l+vec3(0.,0.,1.))),0.),40.);
+  vec3 lit=stuff*(.26+col*diff*shade*reach*1.25)+col*spec*shade*reach*.22;
+  // Fade into the page at the edges
+  vec2 d=min(q,size-q)/(size.y*.22);
+  vec3 bg=vec3(13.,14.,16.)/255.;
+  gl_FragColor=vec4(mix(bg,lit,clamp(min(d.x,d.y),0.,1.))+(grain-.5)*.018,1.);
+}`));
+  g.linkProgram(pr);
+  if(!g.getProgramParameter(pr,g.LINK_STATUS)){scene.classList.add('flat');return}
+  g.useProgram(pr);
+  g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());
+  g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);
+  g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
+  g.bindTexture(g.TEXTURE_2D,g.createTexture());
+  for(const [k,v] of [['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE'],['MIN_FILTER','LINEAR']])g.texParameteri(g.TEXTURE_2D,g['TEXTURE_'+k],g[v]);
+  const u=n=>g.getUniformLocation(pr,n);
+  let w=0,h=0,x=.2,y=.2,tx=x,ty=y,touched=matchMedia('(prefers-reduced-motion:reduce)').matches,last='';
+  // Height map: the words, softened at the edges so they catch the light
+  function build(){
+    const k=Math.min(devicePixelRatio,1.5);
+    w=c.width=Math.round(c.clientWidth*k);h=c.height=Math.round(c.clientHeight*k);g.viewport(0,0,w,h);
+    const m=Object.assign(document.createElement('canvas'),{width:w,height:h}),d=m.getContext('2d');
+    const lines=w/h<1.9?['Move the','light.']:['Move the light.'];
+    d.fillStyle='#000';d.fillRect(0,0,w,h);d.textAlign='center';d.textBaseline='middle';
+    d.font='800 100px Syne,system-ui,sans-serif';
+    const fs=Math.min(h*.34,100*w*.84/Math.max(...lines.map(t=>d.measureText(t).width)));
+    d.font=`800 ${fs}px Syne,system-ui,sans-serif`;
+    const draw=dx=>lines.forEach((t,i)=>d.fillText(t,w/2+dx,h/2+(i-(lines.length-1)/2)*fs*1.1));
+    // Soft edge drawn as a shadow, which works in every browser
+    d.shadowColor='#fff';d.shadowOffsetX=w*2;d.shadowBlur=fs*.08;draw(-w*2);
+    d.shadowColor='transparent';d.globalAlpha=.55;d.fillStyle='#fff';draw(0);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGB,g.RGB,g.UNSIGNED_BYTE,m);
+    g.uniform2f(u('size'),w,h);g.uniform1f(u('depth'),fs*.22);last='';
+  }
+  new ResizeObserver(()=>{if(c.clientWidth)build()}).observe(c);
+  const aim=e=>{touched=true;const r=c.getBoundingClientRect();tx=(e.clientX-r.left)/r.width;ty=(e.clientY-r.top)/r.height};
+  scene.onpointerdown=aim;scene.onpointermove=aim;
+  c.onkeydown=e=>{const d={ArrowLeft:[-.07,0],ArrowRight:[.07,0],ArrowUp:[0,-.1],ArrowDown:[0,.1]}[e.key];
+    if(d){e.preventDefault();touched=true;tx=Math.min(1,Math.max(0,tx+d[0]));ty=Math.min(1,Math.max(0,ty+d[1]))}};
+  (function draw(t=0){
+    requestAnimationFrame(draw);
+    if(!w||!c.clientWidth)return;
+    if(!touched){tx=.5+.38*Math.sin(t/2400);ty=.35+.22*Math.cos(t/1900)}
+    x+=(tx-x)*.12;y+=(ty-y)*.12;
+    const now=x.toFixed(3)+y.toFixed(3)+lamp;
+    if(now===last)return;last=now;
+    g.uniform3f(u('light'),x*w,y*h,h*.24);
+    g.uniform3fv(u('col'),[1,3,5].map(i=>parseInt(lamp.slice(i,i+2),16)/255));
+    g.drawArrays(g.TRIANGLES,0,3);
+  })();
+})();
+// The chosen colour tints the page and becomes the first light on the picture
+for(const b of document.querySelectorAll('#lamps button'))b.onclick=()=>{
+  lamp=b.dataset.c;
+  document.documentElement.style.setProperty('--blue',lamp);
+  for(const o of document.querySelectorAll('#lamps button'))o.setAttribute('aria-pressed',o===b);
+  lights[0].color=lamp;select(sel);
+};
+
 // Ambient colour, light marker and drag-and-drop
 const amb=$('#ambient').getContext('2d');let tick=0;
 (function ui(){
@@ -480,9 +635,11 @@ const amb=$('#ambient').getContext('2d');let tick=0;
     if(tick++%6===0)amb.drawImage(src,0,0,32,32);
     [...$('#marks').children].forEach((m,i)=>{m.style.left=lights[i].x*100+'%';m.style.top=lights[i].y*100+'%'});
   }
+  const q=$('#quality');
+  $('.seg').classList.toggle('fast',q.value==='fast');
+  for(const b of document.querySelectorAll('.seg button')){b.disabled=q.disabled;b.setAttribute('aria-pressed',b.dataset.q===q.value)}
   requestAnimationFrame(ui);
 })();
-addEventListener('pointermove',e=>{const s=$('.sun').style;s.setProperty('--lx',e.clientX/innerWidth*100+'%');s.setProperty('--ly',e.clientY/innerHeight*100+'%')});
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
 addEventListener('dragleave',()=>document.body.classList.remove('drag'));
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');
