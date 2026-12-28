@@ -105,7 +105,6 @@ body.drag .pick{transform:scale(1.12)}
     <label>Light distance <input id="height" type="range" min=".05" max="1" step=".01" value=".3"></label>
     <label>Depth <input id="relief" type="range" min="0" max="8" step=".1" value="3"></label>
     <label><input id="flat" type="checkbox" checked> Flat background</label>
-    <label><input id="toon" type="checkbox"> Cel shading</label>
     <label><input id="normals" type="checkbox"> Show normal map</label>
   </div>
   <div class="row"><button id="save">Download</button><button id="showkey">Full resolution</button></div>
@@ -141,7 +140,7 @@ const prog=gl.createProgram();
 gl.attachShader(prog,shader(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 uv;void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
 gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`precision mediump float;
 varying vec2 uv;uniform sampler2D img,dep,ill;uniform float delight,mean;uniform vec3 lp[16],lc[16];uniform int count;
-uniform float dark,height,relief,aspect,toon,normals;
+uniform float dark,height,relief,aspect,normals;
 void main(){
   vec4 m=texture2D(dep,uv);
   vec2 g=(m.rg*255.+m.ba-128.)/32.;
@@ -150,19 +149,13 @@ void main(){
   if(normals>.5){gl_FragColor=vec4(n.x*.5+.5,-n.y*.5+.5,n.z*.5+.5,1.);return;}
   vec3 base=texture2D(img,uv).rgb;
   // Brighten areas that were in shadow and tone down lit ones
-  base=clamp(base*pow(clamp(mean/max(texture2D(ill,uv).r,.04),.35,3.5),delight*(1.-toon)),0.,1.);
+  base=clamp(base*pow(clamp(mean/max(texture2D(ill,uv).r,.04),.35,3.5),delight),0.,1.);
   vec3 sum=vec3(0.);
   for(int i=0;i<16;i++){
     if(i>=count)break;
-    if(toon>.5){
-      // One direction for the whole picture, no fading: each light is simply on or off
-      vec3 dir=normalize(vec3((lp[i].x-.5)*aspect*2.,(lp[i].y-.5)*2.,lp[i].z));
-      sum+=lc[i]*smoothstep(.58,.62,dot(n,dir))*.4;
-    }else{
       vec3 to=vec3((lp[i].x-uv.x)*aspect,lp[i].y-uv.y,lp[i].z+(z-.5)*.2);
       float dist=length(to);
       sum+=lc[i]*max(dot(n,to/dist),0.)/(1.+dist*dist*3.);
-    }
   }
   gl_FragColor=vec4(base*(1.-dark)+base*sum*1.6,1.);
 }`));
@@ -196,7 +189,7 @@ function render(){
   gl.uniform1i(U('count'),lights.length);
   gl.uniform3fv(U('lp[0]'),lights.flatMap(l=>[l.x,l.y,l.height]));
   gl.uniform3fv(U('lc[0]'),lights.flatMap(l=>[1,3,5].map(i=>parseInt(l.color.slice(i,i+2),16)/255*l.power)));
-  for(const k of ['toon','normals'])gl.uniform1f(U(k),$('#'+k).checked?1:0);
+  gl.uniform1f(U('normals'),$('#normals').checked?1:0);
   gl.uniform1f(U('aspect'),cv.width/cv.height);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
