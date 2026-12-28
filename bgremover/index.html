@@ -128,10 +128,17 @@ header a{display:inline-flex;align-items:center;min-height:44px}
 }
 @media(min-width:1600px){body{font-size:18px}}
 </style>
+<style>
+.app-only{display:none!important}.in-app .app-only:not([hidden]){display:inline-block!important}.in-app .web-only{display:none!important}
+#getapp{position:sticky;top:0;z-index:50;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px 14px;background:#171321;color:#fff}
+#getapp[hidden]{display:none}#getapp a{color:#fff;font-weight:700}
+</style>
 </head>
 <body>
+<div id="getapp" hidden><span>Get the <b>Appy’s Cut it out</b> app</span>
+<a href="https://play.google.com/store/apps/details?id=co.appys.bgremover">Install from Google Play</a><button id="getclose" aria-label="Close">✕</button></div>
 <canvas id="trail" aria-hidden="true"></canvas>
-<header><a id="home" href="./">Appy’s BG Remover</a><a href="https://appys.co/">← appys.co home</a></header>
+<header><a id="home" href="./">Appy’s BG Remover</a><a class="web-only" href="https://appys.co/">← appys.co home</a></header>
 <h1 aria-label="Cut it out."><span>Cut it out.</span><span class="half" aria-hidden="true">Cut it out.</span><span class="half" aria-hidden="true">Cut it out.</span></h1>
 <p class="hint">Swipe across the title to cut it</p>
 <p class="sub">Remove a background without your photo leaving your device.</p>
@@ -170,10 +177,13 @@ header a{display:inline-flex;align-items:center;min-height:44px}
 <div id="unlock" class="row" hidden>
   <p style="width:100%">Want the full-resolution PNG? Unlock it once, with no subscription.</p>
   <p id="compat" role="status" style="width:100%;font-weight:700">Checking what this device supports…</p>
-  <a class="offer" href="https://gumroad.com/l/rhjybz" target="_blank">This tool: $2</a>
-  <a class="offer" href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
-  <input id="key" placeholder="Paste your licence key" aria-label="Licence key" style="font:inherit;padding:10px 16px;border:0;border-radius:99px">
-  <button id="activate">Unlock</button>
+  <a class="offer web-only" href="https://gumroad.com/l/rhjybz" target="_blank">This tool: $2</a>
+  <a class="offer web-only" href="https://gumroad.com/l/zzrctu" target="_blank">All tools: $50</a>
+  <input class="web-only" id="key" placeholder="Paste your licence key" aria-label="Licence key" style="font:inherit;padding:10px 16px;border:0;border-radius:99px">
+  <button class="web-only" id="activate">Unlock</button>
+  <button class="app-only" id="buy">Buy full version on Google Play</button>
+  <button class="app-only" id="restore">Restore purchase</button>
+  <button class="app-only" id="privacy">Ad privacy choices</button>
   <span id="keymsg" role="status"></span>
 </div>
 <section id="gallery" aria-label="Your cutouts" hidden>
@@ -365,7 +375,7 @@ $('#quality').onchange=async()=>{
   const q=quality();
   if(q==='best'&&!paid){
     pick(current);
-    $('#unlock').hidden=false;$('#keymsg').textContent='Best detail needs a licence. Unlock, then choose it again.';
+    $('#unlock').hidden=false;$('#keymsg').textContent=APP?'Best detail needs the full version.':'Best detail needs a licence. Unlock, then choose it again.';
     return;
   }
   if(!source||view.hidden){current=q;return}
@@ -393,19 +403,37 @@ drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');run(e.dataTrans
 document.addEventListener('paste',e=>run(e.clipboardData.files[0]));
 $('#compare').oninput=stopReveal;
 const TOOL_ID='Nj65Ymtka0zNIwHrxT-Wsw==',ALL_ID='j-xbN04faXUtCQPS6MCvYA==';
+// Inside the Android app the bridge "Android" exists
+const APP=!!window.Android;
+const PLAY_LIVE=false; // set to true once the app is public on Google Play
+if(APP)document.documentElement.classList.add('in-app');
+else if(PLAY_LIVE&&/Android/i.test(navigator.userAgent))$('#getapp').hidden=false;
+$('#getclose').onclick=()=>$('#getapp').hidden=true;
+function saveFile(blob,file){
+  if(APP){const r=new FileReader();r.onload=()=>Android.savePng(r.result.split(',')[1],file);r.readAsDataURL(blob);return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
 let paid=false;
-try{paid=localStorage.getItem('bgLicence')==='yes'||localStorage.getItem('appysAll')==='yes'}catch{}
+if(!APP)try{paid=localStorage.getItem('bgLicence')==='yes'||localStorage.getItem('appysAll')==='yes'}catch{}
 
 // Licence holders only see the full-quality button
 const showPaid=()=>{$('#save').hidden=true;$('#unlock').hidden=true;$('#bestnote').textContent='about 123 MB'};
 if(paid)showPaid();
+if(APP){
+  window.setPro=v=>{paid=v;if(v)showPaid();else{$('#save').hidden=false;$('#bestnote').textContent='🔒 Full version · about 123 MB'}};
+  window.billingMessage=t=>$('#keymsg').textContent=t;
+  $('#buy').onclick=()=>Android.buy();
+  $('#restore').onclick=()=>Android.restore();
+  $('#privacy').onclick=()=>Android.privacy();
+  setPro(false);Android.ready();
+}
 
 function download(maxSide){
   const k=Math.min(1,maxSide/Math.max(cut.width,cut.height));
   const c=document.createElement('canvas');
   c.width=Math.round(cut.width*k);c.height=Math.round(cut.height*k);
   c.getContext('2d').drawImage(cut,0,0,c.width,c.height);
-  c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+suffix+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
+  c.toBlob(b=>saveFile(b,name+suffix+'.png'));
 }
 $('#save').onclick=()=>{download(1080);if(!paid)$('#unlock').hidden=false};
 $('#full').onclick=()=>paid?download(Infinity):$('#unlock').hidden=false;
@@ -435,10 +463,10 @@ $('#activate').onclick=async()=>{
   let gpu;
   try{gpu=await navigator.gpu?.requestAdapter()}catch(e){console.warn(e)}
   if(!gpu?.features.has('shader-f16')){
-    $('#compat').textContent='✗ Best detail is not supported on this device or browser. A licence still unlocks full-resolution downloads.';
+    $('#compat').textContent='✗ Best detail is not supported on this device or browser. '+(APP?'The full version':'A licence')+' still unlocks full-resolution downloads.';
     return;
   }
-  $('#compat').textContent='✓ This device has the graphics feature Best detail needs. A licence unlocks it and full-resolution downloads.';
+  $('#compat').textContent='✓ This device has the graphics feature Best detail needs. '+(APP?'The full version':'A licence')+' unlocks it and full-resolution downloads.';
   $('#bestcard').hidden=false;
 })().catch(e=>console.warn(e));
 
@@ -484,8 +512,7 @@ async function gallery(){
     button('Download',async()=>{
       // Same limits as a new cutout: full size needs a licence
       const blob=paid?item.full:await png(scaled(await createImageBitmap(item.full),1080));
-      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=item.title+'.png';a.click();
-      setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+      saveFile(blob,item.title+'.png');
     });
     button('Delete',async()=>{deleted.add(item.id);await store('readwrite',s=>s.delete(item.id));await gallery()});
     card.append(img,row);
